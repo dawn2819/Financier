@@ -12,11 +12,17 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.financier.app.R
 import com.financier.app.common.AppAudio
 import com.financier.app.common.AppThemePreferences
 import com.financier.app.common.LocaleHelper
+import com.financier.app.common.ScreenSecurityHelper
+import com.financier.app.common.SessionManager
+import com.financier.app.data.news.NewsUrlPolicy
 import com.financier.app.databinding.ActivityArticleReaderBinding
+import com.financier.app.ui.auth.LoginActivity
 
 class ArticleReaderActivity : AppCompatActivity() {
 
@@ -31,20 +37,33 @@ class ArticleReaderActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ScreenSecurityHelper.applySecureWindow(this)
         AppThemePreferences.apply(this)
+
+        if (!SessionManager.isSessionUnlocked(this)) {
+            redirectToUnlock()
+            return
+        }
+
+        val candidateUrl = intent.getStringExtra(EXTRA_URL)?.trim().orEmpty()
+        if (!NewsUrlPolicy.isAllowedArticleUrl(candidateUrl)) {
+            Toast.makeText(this, R.string.news_url_blocked, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
 
         binding = ActivityArticleReaderBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        articleUrl = intent.getStringExtra(EXTRA_URL) ?: "https://vnexpress.net/kinh-doanh"
-        articleTitle = intent.getStringExtra(EXTRA_TITLE) ?: "Bản Tin Tài Chính"
-        val articleSource = intent.getStringExtra(EXTRA_SOURCE) ?: "Tin tức thị trường"
+        articleUrl = candidateUrl
+        articleTitle = intent.getStringExtra(EXTRA_TITLE)?.take(200).orEmpty().ifBlank { "Bản Tin Tài Chính" }
+        val trustedSource = NewsUrlPolicy.trustedSourceLabel(articleUrl)
 
-        binding.toolbar.title = articleSource
+        binding.toolbar.title = trustedSource
         binding.toolbar.subtitle = try {
             Uri.parse(articleUrl).host ?: articleUrl
         } catch (_: Exception) {
-            articleUrl
+            trustedSource
         }
 
         binding.toolbar.setNavigationOnClickListener {
@@ -54,6 +73,7 @@ class ArticleReaderActivity : AppCompatActivity() {
 
         binding.btnShareArticle.setOnClickListener {
             AppAudio.playClick(this)
+            if (!NewsUrlPolicy.isAllowedArticleUrl(articleUrl)) return@setOnClickListener
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_SUBJECT, articleTitle)
@@ -64,6 +84,10 @@ class ArticleReaderActivity : AppCompatActivity() {
 
         binding.btnOpenBrowser.setOnClickListener {
             AppAudio.playClick(this)
+            if (!NewsUrlPolicy.isAllowedArticleUrl(articleUrl)) {
+                Toast.makeText(this, R.string.news_url_blocked, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             try {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(articleUrl))
                 startActivity(intent)
@@ -75,11 +99,36 @@ class ArticleReaderActivity : AppCompatActivity() {
         binding.webView.loadUrl(articleUrl)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!SessionManager.isSessionUnlocked(this)) {
+            redirectToUnlock()
+        }
+    }
+
+    private fun redirectToUnlock() {
+        val loginIntent = Intent(this, LoginActivity::class.java).apply {
+            if (SessionManager.isLoggedIn(this@ArticleReaderActivity)) {
+                SessionManager.lockSession(this@ArticleReaderActivity)
+                putExtra("require_authentication", true)
+            }
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        }
+        startActivity(loginIntent)
+        finish()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         binding.webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            safeBrowsingEnabled = true
             loadWithOverviewMode = true
             useWideViewPort = true
             builtInZoomControls = true
@@ -100,15 +149,21 @@ class ArticleReaderActivity : AppCompatActivity() {
 
         binding.webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val url = request?.url?.toString() ?: return false
-                if (url.startsWith("http://") || url.startsWith("https://")) {
-                    view?.loadUrl(url)
+                val url = request?.url?.toString()
+                if (!NewsUrlPolicy.isAllowedArticleUrl(url)) {
+                    Toast.makeText(this@ArticleReaderActivity, R.string.news_url_blocked, Toast.LENGTH_SHORT).show()
                     return true
                 }
                 return false
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                if (!NewsUrlPolicy.isAllowedArticleUrl(url)) {
+                    view?.stopLoading()
+                    Toast.makeText(this@ArticleReaderActivity, R.string.news_url_blocked, Toast.LENGTH_SHORT).show()
+                    binding.progressBar.visibility = View.GONE
+                    return
+                }
                 binding.progressBar.visibility = View.VISIBLE
             }
 
@@ -118,8 +173,16 @@ class ArticleReaderActivity : AppCompatActivity() {
         }
     }
 
+    override fun onDestroy() {
+        if (::binding.isInitialized) {
+            binding.webView.stopLoading()
+            binding.webView.destroy()
+        }
+        super.onDestroy()
+    }
+
     override fun onBackPressed() {
-        if (binding.webView.canGoBack()) {
+        if (::binding.isInitialized && binding.webView.canGoBack()) {
             binding.webView.goBack()
         } else {
             super.onBackPressed()
@@ -131,11 +194,15 @@ class ArticleReaderActivity : AppCompatActivity() {
         const val EXTRA_TITLE = "article_title"
         const val EXTRA_SOURCE = "article_source"
 
-        fun open(context: Context, url: String, title: String, source: String = "Tin tức") {
+        fun open(context: Context, url: String, title: String, @Suppress("UNUSED_PARAMETER") source: String = "Tin tức") {
+            if (!NewsUrlPolicy.isAllowedArticleUrl(url)) {
+                Toast.makeText(context, R.string.news_url_blocked, Toast.LENGTH_SHORT).show()
+                return
+            }
             val intent = Intent(context, ArticleReaderActivity::class.java).apply {
-                putExtra(EXTRA_URL, url)
-                putExtra(EXTRA_TITLE, title)
-                putExtra(EXTRA_SOURCE, source)
+                putExtra(EXTRA_URL, url.trim())
+                putExtra(EXTRA_TITLE, title.take(200))
+                putExtra(EXTRA_SOURCE, NewsUrlPolicy.trustedSourceLabel(url))
             }
             context.startActivity(intent)
         }

@@ -4,9 +4,13 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.financier.app.R
+import com.financier.app.common.AuthVault
+import com.financier.app.common.SecureStorageException
+import com.financier.app.common.SessionManager
 import com.financier.app.databinding.FragmentCryptoWalletBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -17,7 +21,6 @@ import java.util.Locale
 class CryptoWalletFragment : Fragment() {
     private var _binding: FragmentCryptoWalletBinding? = null
     private val binding get() = _binding!!
-    private val preferences by lazy { requireContext().getSharedPreferences("crypto_watch_only", 0) }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentCryptoWalletBinding.inflate(inflater, container, false)
@@ -25,28 +28,57 @@ class CryptoWalletFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        binding.cryptoAddress.setText(preferences.getString(KEY_ADDRESS, ""))
-        binding.cryptoTokenContract.setText(preferences.getString(KEY_TOKEN, ""))
+        val ctx = requireContext()
+        runCatching { ctx.deleteSharedPreferences(LEGACY_CRYPTO_PREFS) }
         binding.cryptoWatchButton.setOnClickListener { watchAddress() }
         binding.cryptoRefreshButton.setOnClickListener {
+            if (!SessionManager.isSessionUnlocked(ctx)) {
+                Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             loadMarket()
             val address = binding.cryptoAddress.text?.toString()?.trim().orEmpty()
             if (address.matches(ADDRESS_REGEX)) loadWallet(address, binding.cryptoTokenContract.text?.toString()?.trim().orEmpty())
         }
+
+        if (!SessionManager.isSessionUnlocked(ctx)) {
+            Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val userId = SessionManager.getUserId(ctx)
+        val saved = try {
+            AuthVault.getCryptoWatchlist(ctx, userId)
+        } catch (_: SecureStorageException) {
+            Toast.makeText(ctx, R.string.keystore_unavailable_error, Toast.LENGTH_LONG).show()
+            AuthVault.CryptoWatchlist("", "")
+        }
+        binding.cryptoAddress.setText(saved.address)
+        binding.cryptoTokenContract.setText(saved.tokenContract)
         loadMarket()
-        preferences.getString(KEY_ADDRESS, null)?.let { address ->
-            if (address.matches(ADDRESS_REGEX)) loadWallet(address, preferences.getString(KEY_TOKEN, "").orEmpty())
+        if (saved.address.matches(ADDRESS_REGEX)) {
+            loadWallet(saved.address, saved.tokenContract)
         }
     }
 
     private fun watchAddress() {
+        val ctx = requireContext()
+        val userId = SessionManager.getUserId(ctx)
+        if (!SessionManager.isSessionUnlocked(ctx) || userId <= 0L) {
+            Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+            return
+        }
         val address = binding.cryptoAddress.text?.toString()?.trim().orEmpty()
         val token = binding.cryptoTokenContract.text?.toString()?.trim().orEmpty()
         if (!address.matches(ADDRESS_REGEX) || (token.isNotEmpty() && !token.matches(ADDRESS_REGEX))) {
             binding.cryptoWalletResult.text = getString(R.string.crypto_address_invalid)
             return
         }
-        preferences.edit().putString(KEY_ADDRESS, address).putString(KEY_TOKEN, token).apply()
+        try {
+            AuthVault.saveCryptoWatchlist(ctx, userId, address, token)
+        } catch (_: SecureStorageException) {
+            Toast.makeText(ctx, R.string.keystore_unavailable_error, Toast.LENGTH_LONG).show()
+            return
+        }
         loadWallet(address, token)
     }
 
@@ -99,8 +131,7 @@ class CryptoWalletFragment : Fragment() {
     }
 
     companion object {
-        private const val KEY_ADDRESS = "public_address"
-        private const val KEY_TOKEN = "token_contract"
+        private const val LEGACY_CRYPTO_PREFS = "crypto_watch_only"
         private val ADDRESS_REGEX = Regex("^0x[0-9a-fA-F]{40}$")
     }
 }

@@ -101,7 +101,7 @@
 
     <!-- Reports -->
     <string name="reports_title">Reports</string>
-    <string name="filter_week">Week</string>
+    <string name="filter_week">Last 7 days</string>
     <string name="filter_month">Month</string>
     <string name="filter_year">Year</string>
     <string name="ai_insights">AI Insights</string>
@@ -318,4 +318,202 @@
     <string name="finance_widget_bills_label">Upcoming Bills</string>
     <string name="finance_widget_news_label">8:00 AM Financial News</string>
     <string name="finance_widget_no_bills">No bills due this week</string>
+
+    <!-- P1 Security & Lock -->
+    <string name="app_pin_title">App Unlock PIN</string>
+    <string name="app_pin_status_on">Enabled</string>
+    <string name="app_pin_status_off">Not set</string>
+    <string name="lock_now_label">Lock App Now</string>
+    <string name="unlock_with_pin_hint">App PIN (6+ digits)</string>
+    <string name="unlock_with_pin_prompt">Enter App PIN to unlock @%1$s</string>
+    <string name="unlock_use_password">Use Password</string>
+    <string name="unlock_use_pin">Use App PIN</string>
+    <string name="unlock_switch_account">Switch Account</string>
+    <string name="unlock_button">Unlock</string>
+    <string name="biometric_retry_button">Unlock with Biometrics</string>
+    <string name="biometric_strong_unavailable">Strong biometric authentication is not available or not enrolled on this device.</string>
+    <string name="biometric_invalidated_notice">Biometric key was invalidated due to device enrollment changes. Please sign in with PIN or password.</string>
+    <string name="biometric_enable_confirm_title">Enable Strong Biometric Unlock</string>
+    <string name="biometric_enable_confirm_message">All biometrics enrolled on this device will be able to unlock this profile and confirm P2P transfers. Verify your account password first.</string>
+    <string name="lockout_wait_seconds">Too many failed attempts. Try again in %1$d seconds.</string>
+    <string name="password_min_length_error">Password must be at least 8 characters</string>
+    <string name="keystore_unavailable_error">Secure Keystore storage is unavailable. Financial data remains locked.</string>
+    <string name="widget_locked_message">Session locked · Open Financier to unlock</string>
+    <string name="app_pin_manage_title">Manage App Unlock PIN</string>
+    <string name="app_pin_set_action">Set App PIN</string>
+    <string name="app_pin_change_action">Change App PIN</string>
+    <string name="app_pin_remove_action">Remove App PIN</string>
+    <string name="app_pin_verify_password_msg">Enter your account password to verify identity before modifying App PIN.</string>
+    <string name="app_pin_enter_new_hint">New PIN (6+ digits)</string>
+    <string name="app_pin_confirm_new_hint">Confirm new PIN</string>
+    <string name="app_pin_format_error">App PIN must be at least 6 digits (0-9 only).</string>
+    <string name="app_pin_mismatch_error">PIN confirmation does not match.</string>
+    <string name="app_pin_saved_notice">App Unlock PIN saved securely.</string>
+    <string name="app_pin_removed_notice">App Unlock PIN removed.</string>
+    <string name="biometric_enabled_notice">Strong biometric authentication enabled for this profile.</string>
+    <string name="biometric_disabled_notice">Biometric authentication disabled for this profile.</string>
+    <string name="p2p_use_password">Use Account Password</string>
+    <string name="p2p_session_locked_error">Session is locked. Please unlock the app before transferring.</string>
+    <string name="ai_key_masked_status">A personal Gemini API key is configured (%1$s). Enter a new key below to replace it, or choose Use On-Device to remove it.</string>
+    <string name="ai_key_new_hint">Enter new Gemini API Key (AIzaSy...)</string>
+    <string name="bills_access_denied">This bill does not exist or is not addressed to your profile.</string>
+    <string name="news_url_blocked">Blocked an untrusted article link outside the allowed financial sources.</string>
+    <string name="nearby_location_required">Location access (approximate location supported) is required to find real ATMs and branches nearby.</string>
+    <string name="nearby_gps_unavailable">Unable to obtain device location right now. Enable Location services and try again.</string>
+    <string name="nearby_overpass_unavailable">ATM and bank directory service is temporarily unavailable. Please try again later.</string>
+
+    <!-- P2 DB Key, Ledger Integrity & SMS -->
+    <string name="db_recovery_required_error">Encrypted ledger could not be unlocked. Your original database file is preserved safely; restore from backup to continue.</string>
+    <string name="error_invalid_amount">Invalid amount: must be positive, finite, and match the %1$s decimal limit.</string>
+    <string name="p2p_currency_mismatch">Recipient does not have an active %1$s wallet. Transfers only support the same currency.</string>
+    <string name="bills_vnd_account_required">An active VND account is required to pay this bill.</string>
+    <string name="sms_skipped_summary">Imported %1$d transaction(s); skipped %2$d unlinked or ambiguous bank SMS.</string>
+    <string name="lucky_wheel_daily_limit">You have used all %1$d simulated spins for today. Come back tomorrow!</string>
+    <string name="simulated_points_badge">Simulated Points: %1$d pts (demo only)</string>
+
+    <!-- P3 Categories, Calendar, Budget Alerts & Encrypted Backup/Restore -->
+    <string name="update">Update</string>
+    <string name="continue_action">Continue</string>
+    <string name="cat_transfer">Transfer</string>
+    <string name="cat_transfer_in">Incoming Transfer</string>
+    <string name="cat_general_income">General Income</string>
+
+    <string name="budget_alert_channel_name">Budget Threshold Alerts</string>
+    <string name="budget_alert_limit_title">Budget Alert (100%%): %1$s</string>
+    <string name="budget_alert_early_title">Budget Warning (80%%): %1$s</string>
+    <string name="budget_alert_over_body">Spent %1$s of %2$s limit (over by %3$s).</string>
+    <string name="budget_alert_reached_body">Reached 100%% of limit (%1$s / %2$s).</string>
+    <string name="budget_alert_early_body">Reached 80%% warning threshold (%1$s / %2$s).</string>
+    <string name="budget_over_by_alert">Limit exceeded · Over by %1$s</string>
+    <string name="budget_status_limit_reached">Reached 100%% of monthly budget</string>
+    <string name="budget_status_early_warning">Warning (&gt;=80%%) · %1$s left</string>
+    <string name="budget_select_category_error">Please select a category</string>
+
+    <string name="pdf_export_success">PDF report exported successfully</string>
+    <string name="pdf_export_failed">Failed to export PDF: %1$s</string>
+    <string name="report_export_confirm_message">Period: %1$s\nCurrency: %2$s\n\nNotice: Exported PDF/CSV documents are unencrypted and readable by external apps at the location you pick.</string>
+    <string name="reports_six_month_fixed_hint">Fixed last 6 calendar months</string>
+
+    <string name="manage_categories_title">Manage Categories</string>
+    <string name="manage_categories_action">Manage</string>
+    <string name="category_add_button">+ New</string>
+    <string name="category_add_dialog_title">Create Category</string>
+    <string name="category_rename_action">Rename</string>
+    <string name="category_archive_action">Archive</string>
+    <string name="category_restore_action">Restore</string>
+    <string name="category_archived_tag">Archived</string>
+    <string name="category_default_tag">Default category</string>
+    <string name="category_custom_tag">Custom category</string>
+    <string name="category_name_hint">Category display name</string>
+    <string name="category_name_required">Category name cannot be blank.</string>
+    <string name="category_duplicate_error">A category with this name already exists.</string>
+
+    <string name="source_account_label">Source Account</string>
+    <string name="no_accounts_available">No active account available.</string>
+    <string name="transaction_version_conflict">This transaction was modified elsewhere. Please reload and review before saving.</string>
+    <string name="transaction_immutable_error">Bank SMS and P2P transfer amounts cannot be edited directly here.</string>
+    <string name="reverse_p2p_title">Reverse P2P Transfer?</string>
+    <string name="reverse_p2p_message">Reversing this P2P transfer will create linked counter-entries on both sender and recipient wallets.</string>
+    <string name="reverse_p2p_success">Reversed transfer (%1$s).</string>
+    <string name="reverse_p2p_denied">Unable to reverse: already reversed or only the sender can reverse.</string>
+
+    <string name="calendar_show_action">Calendar</string>
+    <string name="calendar_hide_action">Hide Calendar</string>
+    <string name="calendar_clear_day">All Days</string>
+    <string name="filter_selected_day">Selected Day</string>
+    <string name="filter_all_categories">All Categories</string>
+    <string name="filter_select_category">Filter by Category</string>
+
+    <string name="backup_export_row">Encrypted Backup (.fnbak)</string>
+    <string name="backup_restore_row">Restore Backup (.fnbak)</string>
+    <string name="backup_export_title">Export Encrypted Profile Backup</string>
+    <string name="backup_restore_title">Restore Profile Backup</string>
+    <string name="backup_auth_required_msg">Verify your account password before accessing portable backup operations.</string>
+    <string name="backup_recovery_pass_hint">Recovery passphrase (%1$d+ chars)</string>
+    <string name="backup_recovery_pass_confirm_hint">Confirm recovery passphrase</string>
+    <string name="backup_export_password_warning">Create a strong independent recovery passphrase to encrypt this backup. If lost, the backup cannot be decrypted.</string>
+    <string name="backup_recovery_pass_short">Recovery passphrase must be at least %1$d characters.</string>
+    <string name="backup_recovery_pass_mismatch">Passphrase confirmation does not match.</string>
+    <string name="backup_export_success">Encrypted backup saved (%1$d transactions, %2$d accounts).</string>
+    <string name="backup_export_failed">Backup export failed: %1$s</string>
+    <string name="backup_restore_enter_pass_hint">Backup recovery passphrase</string>
+    <string name="backup_restore_enter_pass_msg">Enter the recovery passphrase used when this backup file was created.</string>
+    <string name="backup_restore_verify_failed">Verification failed: %1$s</string>
+    <string name="backup_restore_preview_title">Backup Preview &amp; Profile Setup</string>
+    <string name="backup_restore_preview_msg">Profile: %1$s (@%2$s)\nExported: %3$s\nAccounts: %4$d · Categories: %5$d\nTransactions: %6$d · Budgets: %7$d\nNet Totals:\n%8$s\n\nEnter the target username and a new local login password:</string>
+    <string name="backup_restore_new_pw_hint">New login password (8+ chars)</string>
+    <string name="backup_restore_confirm_pw_hint">Confirm new login password</string>
+    <string name="backup_restore_confirm_action">Restore Profile</string>
+    <string name="backup_restore_done_title">Profile Restored</string>
+    <string name="backup_restore_done_msg">Restored @%1$s (%2$d accounts, %3$d transactions) safely. Sign in with your new password.</string>
+    <string name="login_restore_from_backup">Restore from Encrypted Backup</string>
+
+    <!-- P4 Secure AI Assistant & Action Drafts -->
+    <string name="ai_mode_on_device_label">🧠 On-Device Assistant (Offline)</string>
+    <string name="ai_mode_cloud_label">⚡ Gemini Cloud · %1$s</string>
+    <string name="ai_mode_chip_local">Local</string>
+    <string name="ai_mode_chip_cloud">Cloud</string>
+    <string name="ai_settings_content_desc">AI &amp; Gemini Security Settings</string>
+    <string name="ai_initial_greeting">Hi! I\'m Financier AI.\n• On-Device mode analyzes balances, spending, and bills completely offline.\n• Switch to Cloud (Google Gemini) whenever you want open-ended Q&amp;A using your own API key.\n• You can also describe an expense, income, or budget limit change to review an explicit confirmation draft.</string>
+    <string name="ai_generic_retry_error">Unable to process your request safely right now. Please try again or switch to On-Device mode.</string>
+    <string name="ai_switched_to_local_toast">Switched to On-Device AI. Zero cloud requests will be sent.</string>
+    <string name="ai_switched_to_cloud_toast">Gemini Cloud mode active (new isolated chat started).</string>
+    <string name="ai_cloud_consent_title">Enable Google Gemini Cloud AI?</string>
+    <string name="ai_cloud_consent_msg">When Cloud mode is enabled, your current question and (if enabled) an aggregated currency summary of your balance, monthly income/expense, and top spending categories are sent to Google Gemini API using your personal API key.\n\nNever sent: App PIN, account passwords, API keys, raw bank SMS, full account numbers/card digits, or merchant notes/addresses.\n\nSwitching to Cloud starts a fresh conversation without prior On-Device history.</string>
+    <string name="ai_cloud_consent_accept">Agree &amp; Enable Cloud</string>
+    <string name="ai_cloud_consent_stay_local">Stay On-Device</string>
+    <string name="ai_cloud_consent_need_key">Add your personal Gemini API key first to enable Cloud mode.</string>
+    <string name="ai_settings_dialog_title">AI &amp; Gemini Security Settings</string>
+    <string name="ai_settings_cloud_switch">Use Google Gemini Cloud (requires explicit consent &amp; personal key)</string>
+    <string name="ai_settings_share_summary_switch">Include aggregated balance &amp; category totals in Cloud requests</string>
+    <string name="ai_settings_on_device_desc">On-Device Assistant runs offline with zero network calls even if an API key is stored. Personal keys are encrypted per profile in Keystore-backed storage.</string>
+    <string name="ai_settings_key_header">Personal Gemini API Key (x-goog-api-key header only)</string>
+    <string name="ai_settings_open_studio">Get an API Key at Google AI Studio</string>
+    <string name="ai_settings_browser_error">Could not open browser: %1$s</string>
+    <string name="ai_settings_refresh_models">Refresh Available Models</string>
+    <string name="ai_settings_refreshing_models">Checking Google Gemini models…</string>
+    <string name="ai_settings_model_label">Selected Cloud model: %1$s</string>
+    <string name="ai_settings_model_auto">Auto (discover newest Flash)</string>
+    <string name="ai_settings_models_loaded">Found %1$d model(s). Selected: %2$s</string>
+    <string name="ai_settings_models_error">Could not fetch models (%1$s).</string>
+    <string name="ai_settings_models_http_error">Gemini API rejected model lookup (HTTP %1$d). Check your API key or quota.</string>
+    <string name="ai_settings_models_tls_error">TLS certificate verification failed while contacting Google Gemini.</string>
+    <string name="ai_settings_save_btn">Save Settings</string>
+    <string name="ai_settings_clear_key_btn">Clear Key &amp; Use Local</string>
+    <string name="ai_settings_saved_cloud_notice">Saved settings. Gemini Cloud mode active.</string>
+    <string name="ai_settings_saved_key_notice">API key saved safely. Staying in On-Device mode until you turn Cloud on.</string>
+    <string name="ai_settings_saved_local_notice">Saved settings. On-Device mode active.</string>
+    <string name="ai_settings_key_cleared_notice">Gemini API key removed; switched to On-Device mode.</string>
+    <string name="ai_settings_invalid_key_error">Invalid API key format. Paste a valid key from Google AI Studio.</string>
+    <string name="ai_settings_close_btn">Close</string>
+    <string name="ai_draft_confirm_title">Confirm AI Action Draft</string>
+    <string name="ai_draft_action_add_tx">Add Manual Transaction (%1$s)</string>
+    <string name="ai_draft_action_adjust_budget">Adjust Monthly Budget</string>
+    <string name="ai_draft_tx_expense">Expense</string>
+    <string name="ai_draft_tx_income">Income</string>
+    <string name="ai_draft_details_add_tx">Action: %1$s\nWallet: %2$s\nCategory: %3$s\nAmount: %4$s\nNote: %5$s\nValid for: ~%6$d min\n\nNo ledger changes happen until you tap Confirm.</string>
+    <string name="ai_draft_details_adjust_budget">Action: %1$s\nCategory: %2$s\nPeriod: %3$02d/%4$d\nCurrent Limit: %5$s\nProposed Limit: %6$s\nValid for: ~%7$d min\n\nNo budget changes happen until you tap Confirm.</string>
+    <string name="ai_draft_confirm_btn">Confirm</string>
+    <string name="ai_draft_cancel_btn">Cancel</string>
+    <string name="ai_draft_executed_success">Action confirmed and saved to your encrypted ledger.</string>
+    <string name="ai_draft_expired_msg">This action draft expired (over 5 minutes old). No changes were made.</string>
+    <string name="ai_draft_conflict_msg">Underlying account or budget changed after the draft was created. Please review and try again.</string>
+    <string name="ai_draft_already_used_msg">This draft was already processed or cancelled.</string>
+    <string name="ai_draft_session_invalid_msg">Draft invalidated because the session was locked or changed.</string>
+    <string name="ai_draft_cancelled_msg">Action draft cancelled. Zero changes applied.</string>
+    <string name="ai_suggest_switch_local_msg">Cloud AI unavailable or rate-limited.</string>
+    <string name="ai_suggest_switch_local_action">Use On-Device</string>
+
+    <!-- P5 Release Hardening, API 33+ Notifications & Device Environment Advisory (S13) -->
+    <string name="device_env_row_title">Device Environment Advisory</string>
+    <string name="device_env_status_normal">Standard</string>
+    <string name="device_env_status_dev">Developer Options On</string>
+    <string name="device_env_status_root">Root Indicators</string>
+    <string name="device_env_dialog_title">Device Environment Security Advisory</string>
+    <string name="device_env_value_enabled">Enabled</string>
+    <string name="device_env_value_disabled">Disabled</string>
+    <string name="device_env_value_unknown">Unknown / restricted by system</string>
+    <string name="device_env_dialog_body">Developer Options: %1$s\nLocal Root Indicators: %2$s\n\nAdvisory Note: Local heuristics may produce false positives or show Unknown on customized ROMs. Enabling Developer Options alone does not block app usage, and you can continue managing your encrypted ledger normally.</string>
+    <string name="device_env_root_toast">Advisory: Local root indicators detected. Financier remains usable, but be careful with other apps that have elevated access.</string>
+    <string name="notifications_permission_denied_notice">Notification permission denied. In-app budget alerts and progress indicators still remain visible inside Financier.</string>
 </resources>

@@ -1,22 +1,38 @@
 package com.financier.app.ui.transactions
 
 import android.app.DatePickerDialog
+import android.app.Dialog
+import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.financier.app.R
+import com.financier.app.common.CategoryCatalog
 import com.financier.app.common.CurrencyFormatter
+import com.financier.app.common.MoneyValidator
+import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
+import com.financier.app.data.local.entity.CategoryEntity
+import com.financier.app.data.local.entity.FinancialAccountEntity
 import com.financier.app.data.local.entity.TransactionEntity
+import com.financier.app.data.repository.LedgerRepository
 import com.financier.app.databinding.BottomsheetAddTransactionBinding
+import com.financier.app.databinding.ItemCategoryGridBinding
+import com.financier.app.widget.FinanceWidgetProvider
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.math.BigDecimal
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -25,17 +41,27 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
     private var _binding: BottomsheetAddTransactionBinding? = null
     private val binding get() = _binding!!
 
-    private var selectedType = "EXPENSE" // or "INCOME"
-    private var selectedCategory = "others"
+    private var selectedType = "EXPENSE"
+    private var selectedCategoryCode = "food"
+    private var selectedCategoryId: Long? = null
     private var selectedDateMs = System.currentTimeMillis()
     private var currentAmountStr = "0"
     private var selectedAccountId = -1L
-    
+
+    private var availableAccounts: List<Pair<FinancialAccountEntity, BigDecimal>> = emptyList()
+    private var allCategoriesForUser: List<CategoryEntity> = emptyList()
+    private lateinit var categoryGridAdapter: DynamicCategoryGridAdapter
+
     /** If editing an existing transaction, set this before showing */
     var editTransaction: TransactionEntity? = null
 
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
+        ScreenSecurityHelper.secure(super.onCreateDialog(savedInstanceState))
+
     override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
     ): View {
         _binding = BottomsheetAddTransactionBinding.inflate(inflater, container, false)
         return binding.root
@@ -46,8 +72,8 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
         dialog?.let { dialog ->
             val bottomSheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             bottomSheet?.let { sheet ->
-                val behavior = com.google.android.material.bottomsheet.BottomSheetBehavior.from(sheet)
-                behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+                val behavior = BottomSheetBehavior.from(sheet)
+                behavior.state = BottomSheetBehavior.STATE_EXPANDED
                 behavior.skipCollapsed = true
                 val layoutParams = sheet.layoutParams
                 layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT
@@ -58,46 +84,107 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        setupToggle()
-        setupNumpad()
-        setupCategoryGrid()
-        setupDatePicker()
-        setupSaveButton()
-        loadDefaultAccount()
-        updateDateDisplay()
-        
-        // If editing, pre-fill fields
+
         editTransaction?.let { tx ->
             currentAmountStr = if (tx.amount == tx.amount.toLong().toDouble()) {
                 tx.amount.toLong().toString()
             } else {
                 tx.amount.toString()
             }
-            updateAmountDisplay()
-            setType(tx.type)
-            selectedCategory = tx.category
+            selectedType = tx.type
+            selectedCategoryCode = tx.category
+            selectedCategoryId = tx.categoryId
             selectedDateMs = tx.dateMs
             selectedAccountId = tx.accountId
             binding.etNote.setText(tx.note)
-            updateDateDisplay()
-            binding.btnSave.text = "Cập nhật"
+            binding.btnSave.setText(R.string.update)
         }
 
+        setupToggle()
+        setupNumpad()
+        setupCategoryGrid()
+        setupSourceAccountPicker()
+        setupDatePicker()
+        setupSaveButton()
+        updateAmountDisplay()
+        updateDateDisplay()
+        loadInitialAccountsAndCategories()
         animateEntrance()
     }
 
-    private fun loadDefaultAccount() {
-        if (editTransaction != null) return // Skip for edit mode
-        val userId = SessionManager.getUserId(requireContext())
+    private fun loadInitialAccountsAndCategories() {
+        val ctx = requireContext()
+        val userId = SessionManager.getUserId(ctx)
+        if (userId <= 0L) return
+
         lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(requireContext())
+            val db = AppDatabase.getDatabase(ctx)
+            val accounts = db.financialAccountDao().getAccountsByUserSync(userId)
             val settings = db.settingsDao().getSettingsByUser(userId)
-            selectedAccountId = settings?.selectedAccountId ?: -1L
-            if (selectedAccountId == -1L) {
-                val accounts = db.financialAccountDao().getAccountsByUserSync(userId)
-                selectedAccountId = accounts.firstOrNull()?.id ?: -1L
+
+            val accountsWithBalances = accounts.map { acc ->
+                val txs = db.transactionDao().getTransactionsForAccountSync(userId, acc.id)
+                acc to LedgerRepository.computeAccountBalance(acc, txs)
+            }
+
+            val defaultAccId = if (selectedAccountId > 0L && accounts.any { it.id == selectedAccountId }) {
+                selectedAccountId
+            } else {
+                settings?.selectedAccountId?.takeIf { id -> accounts.any { it.id == id } }
+                    ?: accounts.firstOrNull()?.id
+                    ?: -1L
+            }
+
+            CategoryCatalog.ensureDefaultsForUser(db.categoryDao(), userId, ctx)
+            val categories = db.categoryDao().getCategoriesForUserSync(userId)
+
+            withContext(Dispatchers.Main) {
+                if (!isAdded || _binding == null) return@withContext
+                availableAccounts = accountsWithBalances
+                selectedAccountId = defaultAccId
+                updateAccountDisplay()
+
+                allCategoriesForUser = categories
+                refreshVisibleCategoriesForType(preserveSelection = editTransaction != null)
             }
         }
+    }
+
+    private fun setupSourceAccountPicker() {
+        binding.btnSelectAccount.setOnClickListener {
+            if (availableAccounts.isEmpty()) {
+                Toast.makeText(requireContext(), R.string.no_accounts_available, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val labels = availableAccounts.map { (acc, bal) ->
+                "${acc.name} (${acc.currency} · ${CurrencyFormatter.formatShort(bal.toDouble(), acc.currency)})"
+            }.toTypedArray()
+            val selectedIndex = availableAccounts.indexOfFirst { it.first.id == selectedAccountId }.coerceAtLeast(0)
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.source_account_label)
+                .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
+                    selectedAccountId = availableAccounts[which].first.id
+                    updateAccountDisplay()
+                    dialog.dismiss()
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
+        applySpringTouchListener(binding.btnSelectAccount)
+    }
+
+    private fun updateAccountDisplay() {
+        val match = availableAccounts.firstOrNull { it.first.id == selectedAccountId }
+            ?: availableAccounts.firstOrNull()
+        if (match == null) {
+            binding.tvSourceAccount.setText(R.string.no_accounts_available)
+            binding.tvCurrencySymbol.text = "₫"
+            return
+        }
+        selectedAccountId = match.first.id
+        val balStr = CurrencyFormatter.formatShort(match.second.toDouble(), match.first.currency)
+        binding.tvSourceAccount.text = "${match.first.name} (${match.first.currency} · $balStr)"
+        binding.tvCurrencySymbol.text = if (match.first.currency == "USD") "$" else "₫"
     }
 
     private fun setupToggle() {
@@ -105,26 +192,28 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
         applySpringTouchListener(binding.btnExpense)
         binding.btnIncome.setOnClickListener { setType("INCOME") }
         applySpringTouchListener(binding.btnIncome)
-        setType("EXPENSE")
+        setType(selectedType, refreshCategories = false)
     }
 
-    private fun setType(type: String) {
+    private fun setType(type: String, refreshCategories: Boolean = true) {
         selectedType = type
         val isExpense = type == "EXPENSE"
         binding.btnExpense.isSelected = isExpense
         binding.btnIncome.isSelected = !isExpense
 
-        // Update toggle button styles
         if (isExpense) {
             binding.btnExpense.setBackgroundColor(resources.getColor(R.color.primary, null))
             binding.btnExpense.setTextColor(resources.getColor(R.color.on_primary, null))
-            binding.btnIncome.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            binding.btnIncome.setBackgroundColor(Color.TRANSPARENT)
             binding.btnIncome.setTextColor(resources.getColor(R.color.on_surface_variant, null))
         } else {
             binding.btnIncome.setBackgroundColor(resources.getColor(R.color.primary, null))
             binding.btnIncome.setTextColor(resources.getColor(R.color.on_primary, null))
-            binding.btnExpense.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            binding.btnExpense.setBackgroundColor(Color.TRANSPARENT)
             binding.btnExpense.setTextColor(resources.getColor(R.color.on_surface_variant, null))
+        }
+        if (refreshCategories && _binding != null) {
+            refreshVisibleCategoriesForType(preserveSelection = false)
         }
     }
 
@@ -158,13 +247,11 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun deleteLastDigit() {
-        currentAmountStr = if (currentAmountStr.length <= 1) "0"
-        else currentAmountStr.dropLast(1)
+        currentAmountStr = if (currentAmountStr.length <= 1) "0" else currentAmountStr.dropLast(1)
         updateAmountDisplay()
     }
 
     private fun updateAmountDisplay() {
-        // Format with thousands separator for readability
         val amount = currentAmountStr.toDoubleOrNull() ?: 0.0
         if (currentAmountStr.contains(".") || amount == 0.0) {
             binding.tvAmount.text = currentAmountStr
@@ -172,69 +259,76 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
             binding.tvAmount.text = CurrencyFormatter.formatRaw(amount.toLong())
         }
 
-        // Quick scale pop animation
         binding.tvAmount.animate()
             .scaleX(1.08f)
             .scaleY(1.08f)
             .setDuration(60)
             .withEndAction {
-                binding.tvAmount.animate()
-                    .scaleX(1.0f)
-                    .scaleY(1.0f)
-                    .setDuration(100)
-                    .start()
+                if (_binding != null) {
+                    binding.tvAmount.animate().scaleX(1.0f).scaleY(1.0f).setDuration(100).start()
+                }
             }
             .start()
     }
 
     private fun setupCategoryGrid() {
-        val categories = listOf(
-            binding.btnCatFood, binding.btnCatTransport, binding.btnCatShopping,
-            binding.btnCatHealth, binding.btnCatEntertain, binding.btnCatHousing,
-            binding.btnCatEdu, binding.btnCatGym, binding.btnCatBills,
-            binding.btnCatTravel, binding.btnCatPets, binding.btnCatOthers
-        )
-        val categoryKeys = listOf(
-            "food", "transport", "shopping", "health", "entertainment",
-            "housing", "education", "gym", "bills", "travel", "pets", "others"
-        )
-
-        categories.forEachIndexed { index, btn ->
-            btn.setOnClickListener {
-                selectedCategory = categoryKeys[index]
-                highlightSelectedCategory(btn, categories)
-            }
-            applySpringTouchListener(btn)
+        categoryGridAdapter = DynamicCategoryGridAdapter { category ->
+            selectedCategoryId = category.id
+            selectedCategoryCode = category.code
         }
+        binding.rvCategories.layoutManager = GridLayoutManager(requireContext(), 4)
+        binding.rvCategories.adapter = categoryGridAdapter
 
-        // Default select food or the edit transaction's category
-        val defaultIdx = categoryKeys.indexOf(editTransaction?.category ?: "food").coerceAtLeast(0)
-        highlightSelectedCategory(categories[defaultIdx], categories)
-        selectedCategory = categoryKeys[defaultIdx]
+        binding.btnManageCategories.setOnClickListener {
+            ManageCategoriesBottomSheet(
+                initialType = selectedType,
+                onCategoriesChanged = { reloadCategoriesAfterManage() }
+            ).show(parentFragmentManager, "manage_categories")
+        }
     }
 
-    private fun highlightSelectedCategory(
-        selected: com.google.android.material.button.MaterialButton,
-        all: List<com.google.android.material.button.MaterialButton>
-    ) {
-        all.forEach { btn ->
-            if (btn == selected) {
-                btn.backgroundTintList = resources.getColorStateList(R.color.primary_container, null)
-                btn.animate()
-                    .scaleX(1.12f)
-                    .scaleY(1.12f)
-                    .setDuration(250)
-                    .setInterpolator(android.view.animation.OvershootInterpolator(2.5f))
-                    .start()
-            } else {
-                btn.backgroundTintList = resources.getColorStateList(R.color.surface_container_highest, null)
-                btn.animate()
-                    .scaleX(1.0f)
-                    .scaleY(1.0f)
-                    .setDuration(150)
-                    .start()
+    private fun reloadCategoriesAfterManage() {
+        val ctx = requireContext()
+        val userId = SessionManager.getUserId(ctx)
+        if (userId <= 0L) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            val cats = AppDatabase.getDatabase(ctx).categoryDao().getCategoriesForUserSync(userId)
+            withContext(Dispatchers.Main) {
+                if (isAdded && _binding != null) {
+                    allCategoriesForUser = cats
+                    refreshVisibleCategoriesForType(preserveSelection = true)
+                }
             }
         }
+    }
+
+    private fun refreshVisibleCategoriesForType(preserveSelection: Boolean) {
+        val activeForType = allCategoriesForUser.filter {
+            it.type.equals(selectedType, ignoreCase = true) && !it.isArchived &&
+                !it.code.equals("transfer", ignoreCase = true)
+        }
+        val editCat = if (preserveSelection) {
+            allCategoriesForUser.firstOrNull { cat ->
+                cat.type.equals(selectedType, ignoreCase = true) &&
+                    ((selectedCategoryId != null && cat.id == selectedCategoryId) ||
+                        cat.code.equals(selectedCategoryCode, ignoreCase = true))
+            }
+        } else null
+
+        val visibleList = if (editCat != null && activeForType.none { it.id == editCat.id }) {
+            listOf(editCat) + activeForType
+        } else {
+            activeForType
+        }
+
+        val currentSelection = when {
+            preserveSelection && editCat != null -> editCat
+            visibleList.any { it.id == selectedCategoryId } -> visibleList.first { it.id == selectedCategoryId }
+            else -> visibleList.firstOrNull()
+        }
+        selectedCategoryId = currentSelection?.id
+        selectedCategoryCode = currentSelection?.code ?: if (selectedType == "INCOME") "salary" else "others"
+        categoryGridAdapter.submit(visibleList, selectedCategoryId)
     }
 
     private fun setupDatePicker() {
@@ -245,7 +339,10 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
                 requireContext(),
                 { _, year, month, day ->
                     val picked = Calendar.getInstance()
-                    picked.set(year, month, day)
+                    picked.timeInMillis = selectedDateMs
+                    picked.set(Calendar.YEAR, year)
+                    picked.set(Calendar.MONTH, month)
+                    picked.set(Calendar.DAY_OF_MONTH, day)
                     selectedDateMs = picked.timeInMillis
                     updateDateDisplay()
                 },
@@ -264,79 +361,95 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
 
     private fun setupSaveButton() {
         binding.btnSave.setOnClickListener {
-            val amount = currentAmountStr.toDoubleOrNull() ?: 0.0
-            if (amount <= 0) {
-                Toast.makeText(context, "Vui lòng nhập số tiền", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            if (selectedAccountId == -1L) {
-                Toast.makeText(context, "Chưa có tài khoản!", Toast.LENGTH_SHORT).show()
+            val ctx = requireContext()
+            val userId = SessionManager.getUserId(ctx)
+            if (!SessionManager.isSessionUnlocked(ctx) || userId <= 0L) {
+                Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+                dismiss()
                 return@setOnClickListener
             }
 
-            val userId = SessionManager.getUserId(requireContext())
+            val rawAmountText = currentAmountStr.trim()
+            val preliminaryNum = rawAmountText.toDoubleOrNull()
+            if (preliminaryNum == null || !preliminaryNum.isFinite() || preliminaryNum <= 0.0) {
+                Toast.makeText(ctx, getString(R.string.error_invalid_amount, "VND/USD"), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             val note = binding.etNote.text.toString()
 
-            val transaction = TransactionEntity(
-                id = editTransaction?.id ?: 0,
-                userId = userId,
-                accountId = selectedAccountId,
-                amount = amount,
-                type = selectedType,
-                category = if (selectedType == "INCOME") "income" else selectedCategory,
-                note = note,
-                dateMs = selectedDateMs
-            )
-
-            val db = AppDatabase.getDatabase(requireContext())
+            val db = AppDatabase.getDatabase(ctx)
             lifecycleScope.launch(Dispatchers.IO) {
-                // Resolve the default account at save time; the async screen load may not have finished.
-                val accountId = if (selectedAccountId > 0L) selectedAccountId else {
-                    val settings = db.settingsDao().getSettingsByUser(userId)
-                    settings?.selectedAccountId?.takeIf { it > 0L }
-                        ?: db.financialAccountDao().getAccountsByUserSync(userId).firstOrNull()?.id
-                        ?: -1L
-                }
-                if (accountId <= 0L) {
-                    withContext(kotlinx.coroutines.Dispatchers.Main) {
-                        Toast.makeText(context, "Chưa có tài khoản!", Toast.LENGTH_SHORT).show()
+                val account = if (selectedAccountId > 0L) {
+                    db.financialAccountDao().getAccountByIdForUser(selectedAccountId, userId)
+                } else null
+                val resolvedAccount = account ?: db.financialAccountDao().getAccountsByUserSync(userId).firstOrNull()
+
+                if (resolvedAccount == null) {
+                    withContext(Dispatchers.Main) {
+                        if (isAdded) Toast.makeText(ctx, R.string.no_accounts_available, Toast.LENGTH_SHORT).show()
                     }
                     return@launch
                 }
-                val transactionToSave = transaction.copy(accountId = accountId)
-                val dao = db.transactionDao()
-                if (editTransaction != null) {
-                    dao.updateTransaction(transactionToSave)
-                } else {
-                    dao.insertTransaction(transactionToSave)
+
+                val parsedDecimal = MoneyValidator.parsePositiveAmountString(rawAmountText, resolvedAccount.currency)
+                if (parsedDecimal == null) {
+                    withContext(Dispatchers.Main) {
+                        if (isAdded) {
+                            Toast.makeText(
+                                ctx,
+                                getString(R.string.error_invalid_amount, resolvedAccount.currency),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    return@launch
                 }
 
-                kotlinx.coroutines.withContext(Dispatchers.Main) {
-                    val msg = if (editTransaction != null) "Đã cập nhật!" else "Đã lưu giao dịch!"
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                    dismiss()
+                val outcome = LedgerRepository.saveManualTransactionWithOutcome(
+                    db = db,
+                    userId = userId,
+                    accountId = resolvedAccount.id,
+                    amount = parsedDecimal.toDouble(),
+                    type = selectedType,
+                    category = selectedCategoryCode,
+                    note = note,
+                    dateMs = selectedDateMs,
+                    existingTransactionId = editTransaction?.id,
+                    categoryId = selectedCategoryId,
+                    expectedVersion = editTransaction?.version,
+                    appContext = ctx
+                )
+
+                withContext(Dispatchers.Main) {
+                    if (!isAdded) return@withContext
+                    when (outcome) {
+                        is LedgerRepository.ManualTxOutcome.Saved -> {
+                            FinanceWidgetProvider.updateAll(ctx)
+                            parentFragmentManager.setFragmentResult("financier_ledger_changed", Bundle.EMPTY)
+                            val msg = if (editTransaction != null) "Đã cập nhật!" else "Đã lưu giao dịch!"
+                            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                            dismiss()
+                        }
+                        LedgerRepository.ManualTxOutcome.VersionConflict -> {
+                            Toast.makeText(ctx, R.string.transaction_version_conflict, Toast.LENGTH_LONG).show()
+                            dismiss()
+                        }
+                        LedgerRepository.ManualTxOutcome.ImmutableLinkedTransaction -> {
+                            Toast.makeText(ctx, R.string.transaction_immutable_error, Toast.LENGTH_LONG).show()
+                            dismiss()
+                        }
+                        is LedgerRepository.ManualTxOutcome.Failed -> {
+                            Toast.makeText(
+                                ctx,
+                                getString(R.string.error_invalid_amount, resolvedAccount.currency),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
                 }
             }
         }
         applySpringTouchListener(binding.btnSave)
-    }
-
-    private fun getTargetScale(v: View): Float {
-        val categoryKeys = listOf(
-            "food", "transport", "shopping", "health", "entertainment",
-            "housing", "education", "gym", "bills", "travel", "pets", "others"
-        )
-        val categoryButtons = listOf(
-            binding.btnCatFood, binding.btnCatTransport, binding.btnCatShopping,
-            binding.btnCatHealth, binding.btnCatEntertain, binding.btnCatHousing,
-            binding.btnCatEdu, binding.btnCatGym, binding.btnCatBills,
-            binding.btnCatTravel, binding.btnCatPets, binding.btnCatOthers
-        )
-        val idx = categoryButtons.indexOf(v)
-        if (idx != -1) {
-            return if (selectedCategory == categoryKeys[idx]) 1.12f else 1.0f
-        }
-        return 1.0f
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
@@ -352,12 +465,10 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
                         .start()
                 }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                    val currentTargetScale = getTargetScale(v)
                     v.animate()
-                        .scaleX(currentTargetScale)
-                        .scaleY(currentTargetScale)
-                        .setDuration(180)
-                        .setInterpolator(android.view.animation.OvershootInterpolator(2.0f))
+                        .scaleX(1.0f)
+                        .scaleY(1.0f)
+                        .setDuration(150)
                         .start()
                 }
             }
@@ -366,26 +477,13 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun animateEntrance() {
-        val viewsToAnimate = listOf(
-            binding.btnExpense.parent as View,
-            binding.tvAmount.parent.parent as View,
-            binding.btnDate.parent.parent as View,
-            binding.btnCatFood.parent as View,
-            binding.btn1.parent.parent as View,
-            binding.btnSave
-        )
-
-        viewsToAnimate.forEach { v ->
-            v.alpha = 0f
-            v.translationY = 50f
-        }
-
-        viewsToAnimate.forEachIndexed { index, v ->
-            v.animate()
+        view?.let { root ->
+            root.alpha = 0f
+            root.translationY = 40f
+            root.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setDuration(400)
-                .setStartDelay(index * 50L)
+                .setDuration(260)
                 .setInterpolator(android.view.animation.DecelerateInterpolator())
                 .start()
         }
@@ -394,5 +492,49 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+    }
+
+    private class DynamicCategoryGridAdapter(
+        private val onSelect: (CategoryEntity) -> Unit
+    ) : RecyclerView.Adapter<DynamicCategoryGridAdapter.VH>() {
+
+        private var items: List<CategoryEntity> = emptyList()
+        private var selectedId: Long? = null
+
+        fun submit(list: List<CategoryEntity>, selectedCategoryId: Long?) {
+            items = list
+            selectedId = selectedCategoryId
+            notifyDataSetChanged()
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val b = ItemCategoryGridBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            return VH(b)
+        }
+
+        override fun onBindViewHolder(holder: VH, position: Int) = holder.bind(items[position])
+        override fun getItemCount() = items.size
+
+        inner class VH(private val binding: ItemCategoryGridBinding) : RecyclerView.ViewHolder(binding.root) {
+            fun bind(item: CategoryEntity) {
+                val ctx = binding.root.context
+                val isSelected = item.id == selectedId
+                binding.tvName.text = item.name
+                binding.ivIcon.setImageResource(CategoryCatalog.iconResForKey(item.iconKey))
+
+                val bgColor = if (isSelected) R.color.primary_container else R.color.surface_container_highest
+                binding.cardCategory.setCardBackgroundColor(ContextCompat.getColor(ctx, bgColor))
+                binding.cardCategory.strokeColor = if (isSelected) {
+                    ContextCompat.getColor(ctx, R.color.primary)
+                } else {
+                    Color.TRANSPARENT
+                }
+                binding.root.setOnClickListener {
+                    selectedId = item.id
+                    onSelect(item)
+                    notifyDataSetChanged()
+                }
+            }
+        }
     }
 }

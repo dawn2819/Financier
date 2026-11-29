@@ -4,6 +4,14 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+
+data class HalfOpenDateRange(
+    val startInclusiveMs: Long,
+    val endExclusiveMs: Long
+) {
+    fun contains(timestampMs: Long): Boolean = timestampMs >= startInclusiveMs && timestampMs < endExclusiveMs
+}
 
 object DateFormatter {
 
@@ -19,16 +27,103 @@ object DateFormatter {
         SimpleDateFormat("EEE", Locale.getDefault())
     }
 
-    fun formatTime(ms: Long): String {
-        return timeFormatThreadLocal.get()!!.format(Date(ms))
+    fun formatTime(ms: Long, timeZone: TimeZone = TimeZone.getDefault()): String {
+        val fmt = timeFormatThreadLocal.get()!!
+        fmt.timeZone = timeZone
+        return fmt.format(Date(ms))
     }
 
-    fun formatDate(ms: Long): String {
-        return dateFormatThreadLocal.get()!!.format(Date(ms))
+    fun formatDate(ms: Long, timeZone: TimeZone = TimeZone.getDefault()): String {
+        val fmt = dateFormatThreadLocal.get()!!
+        fmt.timeZone = timeZone
+        return fmt.format(Date(ms))
     }
 
-    fun formatDay(date: Date): String {
-        return dayFormatThreadLocal.get()!!.format(date)
+    fun formatDay(date: Date, timeZone: TimeZone = TimeZone.getDefault()): String {
+        val fmt = dayFormatThreadLocal.get()!!
+        fmt.timeZone = timeZone
+        return fmt.format(date)
+    }
+
+    fun dayRange(
+        year: Int,
+        month1To12: Int,
+        dayOfMonth: Int,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): HalfOpenDateRange {
+        val start = Calendar.getInstance(timeZone).apply {
+            clear()
+            set(year, month1To12 - 1, dayOfMonth, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val end = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+        return HalfOpenDateRange(start.timeInMillis, end.timeInMillis)
+    }
+
+    fun dayRangeFromTimestamp(
+        timestampMs: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): HalfOpenDateRange {
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = timestampMs }
+        return dayRange(
+            year = cal.get(Calendar.YEAR),
+            month1To12 = cal.get(Calendar.MONTH) + 1,
+            dayOfMonth = cal.get(Calendar.DAY_OF_MONTH),
+            timeZone = timeZone
+        )
+    }
+
+    fun monthRange(
+        month1To12: Int,
+        year: Int,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): HalfOpenDateRange {
+        val start = Calendar.getInstance(timeZone).apply {
+            clear()
+            set(year, month1To12 - 1, 1, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val end = (start.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
+        return HalfOpenDateRange(start.timeInMillis, end.timeInMillis)
+    }
+
+    fun yearRange(
+        year: Int,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): HalfOpenDateRange {
+        val start = Calendar.getInstance(timeZone).apply {
+            clear()
+            set(year, Calendar.JANUARY, 1, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val end = (start.clone() as Calendar).apply { add(Calendar.YEAR, 1) }
+        return HalfOpenDateRange(start.timeInMillis, end.timeInMillis)
+    }
+
+    fun rollingDaysRange(
+        dayCount: Int,
+        anchorMs: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): HalfOpenDateRange {
+        require(dayCount >= 1) { "dayCount must be >= 1" }
+        val anchorDayStart = dayRangeFromTimestamp(anchorMs, timeZone)
+        val startCal = Calendar.getInstance(timeZone).apply {
+            timeInMillis = anchorDayStart.startInclusiveMs
+            add(Calendar.DAY_OF_YEAR, -(dayCount - 1))
+        }
+        return HalfOpenDateRange(startCal.timeInMillis, anchorDayStart.endExclusiveMs)
+    }
+
+    fun monthYearFromTimestamp(
+        timestampMs: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Pair<Int, Int> {
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = timestampMs }
+        return (cal.get(Calendar.MONTH) + 1) to cal.get(Calendar.YEAR)
+    }
+
+    fun monthPeriodKey(month1To12: Int, year: Int): String {
+        return "${year}-${month1To12.toString().padStart(2, '0')}"
     }
 
     fun getStartOfDay(cal: Calendar): Long {
@@ -40,36 +135,19 @@ object DateFormatter {
         return c.timeInMillis
     }
 
-    fun getEndOfDay(cal: Calendar): Long {
+    fun getEndOfDayExclusive(cal: Calendar): Long {
         val c = cal.clone() as Calendar
-        c.set(Calendar.HOUR_OF_DAY, 23)
-        c.set(Calendar.MINUTE, 59)
-        c.set(Calendar.SECOND, 59)
-        c.set(Calendar.MILLISECOND, 999)
+        c.set(Calendar.HOUR_OF_DAY, 0)
+        c.set(Calendar.MINUTE, 0)
+        c.set(Calendar.SECOND, 0)
+        c.set(Calendar.MILLISECOND, 0)
+        c.add(Calendar.DAY_OF_YEAR, 1)
         return c.timeInMillis
     }
 
-    fun getStartOfMonth(month: Int, year: Int): Long {
-        val cal = Calendar.getInstance()
-        cal.set(Calendar.YEAR, year)
-        cal.set(Calendar.MONTH, month - 1)
-        cal.set(Calendar.DAY_OF_MONTH, 1)
-        cal.set(Calendar.HOUR_OF_DAY, 0)
-        cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
-        return cal.timeInMillis
-    }
+    fun getStartOfMonth(month: Int, year: Int, timeZone: TimeZone = TimeZone.getDefault()): Long =
+        monthRange(month, year, timeZone).startInclusiveMs
 
-    fun getEndOfMonth(month: Int, year: Int): Long {
-        val cal = Calendar.getInstance()
-        cal.set(Calendar.YEAR, year)
-        cal.set(Calendar.MONTH, month - 1)
-        cal.set(Calendar.DAY_OF_MONTH, cal.getActualMaximum(Calendar.DAY_OF_MONTH))
-        cal.set(Calendar.HOUR_OF_DAY, 23)
-        cal.set(Calendar.MINUTE, 59)
-        cal.set(Calendar.SECOND, 59)
-        cal.set(Calendar.MILLISECOND, 999)
-        return cal.timeInMillis
-    }
+    fun getEndOfMonthExclusive(month: Int, year: Int, timeZone: TimeZone = TimeZone.getDefault()): Long =
+        monthRange(month, year, timeZone).endExclusiveMs
 }

@@ -2,23 +2,28 @@ package com.financier.app.ui.dashboard
 
 import android.content.Context
 import androidx.lifecycle.*
+import com.financier.app.common.DateFormatter
+import com.financier.app.common.MoneyValidator
 import com.financier.app.data.local.AppDatabase
-import com.financier.app.data.local.entity.TransactionEntity
+import com.financier.app.data.local.entity.CategoryEntity
 import com.financier.app.data.local.entity.FinancialAccountEntity
+import com.financier.app.data.local.entity.TransactionEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import java.util.*
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.util.Calendar
+import java.util.TimeZone
 
 class DashboardViewModel(context: Context, private val userId: Long) : ViewModel() {
 
-    private val db = AppDatabase.getDatabase(context)
+    private val appContext = context.applicationContext
+    private val db = AppDatabase.getDatabase(appContext)
     private val txDao = db.transactionDao()
     private val accountDao = db.financialAccountDao()
     private val settingsDao = db.settingsDao()
+    private val categoryDao = db.categoryDao()
 
     private val _balance = MutableLiveData<Double>()
     val balance: LiveData<Double> = _balance
@@ -50,6 +55,8 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
     private val _accountCurrencyMap = MutableLiveData<Map<Long, String>>()
     val accountCurrencyMap: LiveData<Map<Long, String>> = _accountCurrencyMap
 
+    val categories: LiveData<List<CategoryEntity>> = categoryDao.getCategoriesForUser(userId)
+
     val recentTransactions: LiveData<List<TransactionEntity>> = _selectedAccountId.switchMap { accountId ->
         if (accountId == -1L) txDao.getRecentTransactions(userId)
         else txDao.getRecentTransactionsByAccount(userId, accountId)
@@ -72,77 +79,91 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
             } ?: -1L
             val filteredAccounts = if (selectedAccountId == -1L) accounts else accounts.filter { it.id == selectedAccountId }
 
-            val cal = Calendar.getInstance()
-            val month = cal.get(Calendar.MONTH) + 1
-            val yearInt = cal.get(Calendar.YEAR)
+            val tz = TimeZone.getDefault()
+            val nowMs = System.currentTimeMillis()
+            val (month, yearInt) = DateFormatter.monthYearFromTimestamp(nowMs, tz)
+            val monthRange = DateFormatter.monthRange(month, yearInt, tz)
 
-            val fromMs = com.financier.app.common.DateFormatter.getStartOfMonth(month, yearInt)
-            val toMs = com.financier.app.common.DateFormatter.getEndOfMonth(month, yearInt)
+            val scale = MoneyValidator.scaleForCurrency(targetCurrency)
 
-            // Income / Expense tháng này
-            val txList = txDao.getTransactionsInRangeSync(userId, fromMs, toMs)
-            var income = 0.0
-            var expense = 0.0
+            val txList = txDao.getTransactionsInRangeSync(userId, monthRange.startInclusiveMs, monthRange.endExclusiveMs)
+            var incomeBd = BigDecimal.ZERO
+            var expenseBd = BigDecimal.ZERO
             for (tx in txList.filter { selectedAccountId == -1L || it.accountId == selectedAccountId }) {
                 val accCurrency = accountCurrencyMap[tx.accountId] ?: "VND"
-                val converted = com.financier.app.common.CurrencyFormatter.convert(tx.amount, accCurrency, targetCurrency)
+                val converted = MoneyValidator.convertExact(tx.amount, accCurrency, targetCurrency)
                 if (tx.type == "INCOME") {
-                    income += converted
+                    incomeBd = incomeBd.add(converted)
                 } else {
-                    expense += converted
+                    expenseBd = expenseBd.add(converted)
                 }
             }
+            val income = incomeBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
+            val expense = expenseBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
 
-            // Balance = tổng tiền ban đầu + thu - chi
             val allTxList = txDao.getAllTransactionsSync(userId)
                 .filter { selectedAccountId == -1L || it.accountId == selectedAccountId }
-            val initialBalance = filteredAccounts.sumOf {
-                com.financier.app.common.CurrencyFormatter.convert(it.initialBalance, it.currency, targetCurrency)
+            var initialBalanceBd = BigDecimal.ZERO
+            for (acc in filteredAccounts) {
+                initialBalanceBd = initialBalanceBd.add(
+                    MoneyValidator.convertExact(acc.initialBalance, acc.currency, targetCurrency)
+                )
             }
-            var netTx = 0.0
+            var netTxBd = BigDecimal.ZERO
             for (tx in allTxList) {
                 val accCurrency = accountCurrencyMap[tx.accountId] ?: "VND"
-                val converted = com.financier.app.common.CurrencyFormatter.convert(tx.amount, accCurrency, targetCurrency)
+                val converted = MoneyValidator.convertExact(tx.amount, accCurrency, targetCurrency)
                 if (tx.type == "INCOME") {
-                    netTx += converted
+                    netTxBd = netTxBd.add(converted)
                 } else {
-                    netTx -= converted
+                    netTxBd = netTxBd.subtract(converted)
                 }
             }
-            val totalBalance = initialBalance + netTx
+            val totalBalance = initialBalanceBd.add(netTxBd).setScale(scale, RoundingMode.HALF_UP).toDouble()
 
-            // Daily spending (hôm nay)
-            val todayStart = getStartOfDay()
-            val todayEnd = System.currentTimeMillis()
-            val todayTxList = txDao.getTransactionsInRangeSync(userId, todayStart, todayEnd)
-                .filter { selectedAccountId == -1L || it.accountId == selectedAccountId }
-            val daily = todayTxList.filter { it.type == "EXPENSE" }.sumOf { tx ->
-                val accCurrency = accountCurrencyMap[tx.accountId] ?: "VND"
-                com.financier.app.common.CurrencyFormatter.convert(tx.amount, accCurrency, targetCurrency)
-            }
-
-            // Weekly trend (7 ngày)
-            val days = (0..6).map { i ->
-                val c = Calendar.getInstance()
-                c.add(Calendar.DAY_OF_YEAR, -6 + i)
-                c
-            }
-            val startWeekly = getStartOfDay(days.first())
-            val endWeekly = getEndOfDay(days.last())
-            val weeklyTxList = txDao.getTransactionsInRangeSync(userId, startWeekly, endWeekly)
-                .filter { selectedAccountId == -1L || it.accountId == selectedAccountId }
-            val trendData = days.map { c ->
-                val start = getStartOfDay(c)
-                val end = getEndOfDay(c)
-                val label = com.financier.app.common.DateFormatter.formatDay(c.time).take(3)
-                val dayExpense = weeklyTxList.filter { it.type == "EXPENSE" && it.dateMs in start..end }.sumOf { tx ->
+            val todayRange = DateFormatter.dayRangeFromTimestamp(nowMs, tz)
+            val todayTxList = txDao.getTransactionsInRangeSync(
+                userId,
+                todayRange.startInclusiveMs,
+                todayRange.endExclusiveMs
+            ).filter { selectedAccountId == -1L || it.accountId == selectedAccountId }
+            var dailyBd = BigDecimal.ZERO
+            for (tx in todayTxList) {
+                if (tx.type == "EXPENSE") {
                     val accCurrency = accountCurrencyMap[tx.accountId] ?: "VND"
-                    com.financier.app.common.CurrencyFormatter.convert(tx.amount, accCurrency, targetCurrency)
+                    dailyBd = dailyBd.add(MoneyValidator.convertExact(tx.amount, accCurrency, targetCurrency))
                 }
+            }
+            val daily = dailyBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
+
+            // Unified 7-day rolling period: [start of (today - 6 days), start of tomorrow)
+            val weeklyRange = DateFormatter.rollingDaysRange(7, nowMs, tz)
+            val weeklyTxList = txDao.getTransactionsInRangeSync(
+                userId,
+                weeklyRange.startInclusiveMs,
+                weeklyRange.endExclusiveMs
+            ).filter { selectedAccountId == -1L || it.accountId == selectedAccountId }
+
+            val days = (0..6).map { i ->
+                Calendar.getInstance(tz).apply {
+                    timeInMillis = weeklyRange.startInclusiveMs
+                    add(Calendar.DAY_OF_YEAR, i)
+                }
+            }
+            val trendData = days.map { c ->
+                val dayRange = DateFormatter.dayRangeFromTimestamp(c.timeInMillis, tz)
+                val label = DateFormatter.formatDay(c.time, tz).take(3)
+                var dayBd = BigDecimal.ZERO
+                for (tx in weeklyTxList) {
+                    if (tx.type == "EXPENSE" && dayRange.contains(tx.dateMs)) {
+                        val accCurrency = accountCurrencyMap[tx.accountId] ?: "VND"
+                        dayBd = dayBd.add(MoneyValidator.convertExact(tx.amount, accCurrency, targetCurrency))
+                    }
+                }
+                val dayExpense = dayBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
                 Pair(label, dayExpense.toFloat())
             }
 
-            // Account name
             val selAccount = filteredAccounts.firstOrNull()
 
             withContext(Dispatchers.Main) {
@@ -166,24 +187,6 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
             settingsDao.updateSettings(settings.copy(selectedAccountId = accountId))
             loadData()
         }
-    }
-
-    private fun getStartOfDay(cal: Calendar = Calendar.getInstance()): Long {
-        val c = cal.clone() as Calendar
-        c.set(Calendar.HOUR_OF_DAY, 0)
-        c.set(Calendar.MINUTE, 0)
-        c.set(Calendar.SECOND, 0)
-        c.set(Calendar.MILLISECOND, 0)
-        return c.timeInMillis
-    }
-
-    private fun getEndOfDay(cal: Calendar = Calendar.getInstance()): Long {
-        val c = cal.clone() as Calendar
-        c.set(Calendar.HOUR_OF_DAY, 23)
-        c.set(Calendar.MINUTE, 59)
-        c.set(Calendar.SECOND, 59)
-        c.set(Calendar.MILLISECOND, 999)
-        return c.timeInMillis
     }
 
     class Factory(private val context: Context, private val userId: Long) : ViewModelProvider.Factory {

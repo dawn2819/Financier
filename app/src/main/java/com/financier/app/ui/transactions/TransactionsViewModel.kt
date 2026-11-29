@@ -2,66 +2,127 @@ package com.financier.app.ui.transactions
 
 import android.content.Context
 import androidx.lifecycle.*
+import com.financier.app.common.CategoryCatalog
+import com.financier.app.common.MoneyValidator
+import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
-import com.financier.app.data.local.entity.TransactionEntity
+import com.financier.app.data.local.entity.CategoryEntity
 import com.financier.app.data.local.entity.FinancialAccountEntity
+import com.financier.app.data.local.entity.TransactionEntity
+import com.financier.app.data.repository.LedgerRepository
+import com.financier.app.data.repository.TransactionFilter
+import com.financier.app.data.repository.TransactionFilterCriteria
+import com.financier.app.data.repository.TransactionPeriod
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.util.Calendar
+import kotlinx.coroutines.withContext
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.util.TimeZone
 
-private data class TransactionFilters(
-    val query: String = "",
-    val type: String = "ALL",
-    val accountId: Long = -1L,
-    val period: String = "ALL"
+data class SelectedDaySummary(
+    val day: Triple<Int, Int, Int>,
+    val income: Double,
+    val expense: Double,
+    val currency: String
 )
 
 class TransactionsViewModel(context: Context, private val userId: Long) : ViewModel() {
-    private val db = AppDatabase.getDatabase(context)
+
+    private val appContext = context.applicationContext
+    private val db = AppDatabase.getDatabase(appContext)
     private val txDao = db.transactionDao()
     private val accountDao = db.financialAccountDao()
     private val settingsDao = db.settingsDao()
+    private val categoryDao = db.categoryDao()
 
     private val _searchQuery = MutableLiveData("")
     private val _filterType = MutableLiveData("ALL")
     private val _filterAccountId = MutableLiveData(-1L)
-    private val _filterPeriod = MutableLiveData("ALL")
+    private val _filterPeriod = MutableLiveData(TransactionPeriod.ALL)
+    private val _selectedDay = MutableLiveData<Triple<Int, Int, Int>?>(null)
+    private val _filterCategory = MutableLiveData<CategoryEntity?>(null)
 
-    val currency = MutableLiveData<String>()
-    val accountCurrencyMap = MutableLiveData<Map<Long, String>>()
+    val currency = MutableLiveData("VND")
+    val accountCurrencyMap = MutableLiveData<Map<Long, String>>(emptyMap())
     val accounts: LiveData<List<FinancialAccountEntity>> = accountDao.getAccountsByUser(userId)
+    val categories: LiveData<List<CategoryEntity>> = categoryDao.getCategoriesForUser(userId)
 
-    private val _filterParams = MediatorLiveData<TransactionFilters>().apply {
+    private val allUserTransactions: LiveData<List<TransactionEntity>> = txDao.getAllTransactions(userId)
+
+    private val _filterCriteria = MediatorLiveData<TransactionFilterCriteria>().apply {
         fun update() {
-            value = TransactionFilters(
+            val cat = _filterCategory.value
+            value = TransactionFilterCriteria(
                 query = _searchQuery.value.orEmpty(),
                 type = _filterType.value ?: "ALL",
                 accountId = _filterAccountId.value ?: -1L,
-                period = _filterPeriod.value ?: "ALL"
+                categoryId = cat?.id,
+                categoryCode = cat?.code,
+                categoryType = cat?.type,
+                period = _filterPeriod.value ?: TransactionPeriod.ALL,
+                selectedDay = _selectedDay.value,
+                timeZone = TimeZone.getDefault()
             )
         }
         addSource(_searchQuery) { update() }
         addSource(_filterType) { update() }
         addSource(_filterAccountId) { update() }
         addSource(_filterPeriod) { update() }
+        addSource(_selectedDay) { update() }
+        addSource(_filterCategory) { update() }
     }
 
-    val transactions: LiveData<List<TransactionEntity>> = _filterParams.switchMap { filters ->
-        val source = if (filters.query.isBlank()) {
-            txDao.getAllTransactions(userId)
-        } else {
-            txDao.searchTransactions(userId, filters.query)
+    val transactions: LiveData<List<TransactionEntity>> = MediatorLiveData<List<TransactionEntity>>().apply {
+        fun recompute() {
+            val list = allUserTransactions.value.orEmpty()
+            val criteria = _filterCriteria.value ?: TransactionFilterCriteria()
+            val cats = categories.value.orEmpty()
+            value = TransactionFilter.filter(
+                transactions = list,
+                criteria = criteria,
+                categoriesById = cats.associateBy { it.id },
+                categoriesByTypeAndCode = CategoryCatalog.indexByTypeAndCode(cats),
+                context = appContext
+            )
         }
-        source.map { list ->
-            val startMs = getPeriodStart(filters.period)
-            val endMs = if (filters.period == "ALL") null else System.currentTimeMillis()
-            list.filter { transaction ->
-                (filters.type == "ALL" || transaction.type.equals(filters.type, ignoreCase = true)) &&
-                    (filters.accountId == -1L || transaction.accountId == filters.accountId) &&
-                    (startMs == null || transaction.dateMs >= startMs) &&
-                    (endMs == null || transaction.dateMs <= endMs)
+        addSource(allUserTransactions) { recompute() }
+        addSource(_filterCriteria) { recompute() }
+        addSource(categories) { recompute() }
+    }
+
+    val selectedDaySummary: LiveData<SelectedDaySummary?> = MediatorLiveData<SelectedDaySummary?>().apply {
+        fun recompute() {
+            val day = _selectedDay.value
+            val period = _filterPeriod.value
+            if (day == null || period != TransactionPeriod.SELECTED_DAY) {
+                value = null
+                return
             }
+            val targetCurrency = currency.value ?: "VND"
+            val scale = MoneyValidator.scaleForCurrency(targetCurrency)
+            val accMap = accountCurrencyMap.value.orEmpty()
+            val filtered = transactions.value.orEmpty()
+            var incomeBd = BigDecimal.ZERO
+            var expenseBd = BigDecimal.ZERO
+            for (tx in filtered) {
+                val accCur = accMap[tx.accountId] ?: "VND"
+                val converted = MoneyValidator.convertExact(tx.amount, accCur, targetCurrency)
+                if (tx.type == "INCOME") incomeBd = incomeBd.add(converted)
+                else if (tx.type == "EXPENSE") expenseBd = expenseBd.add(converted)
+            }
+            value = SelectedDaySummary(
+                day = day,
+                income = incomeBd.setScale(scale, RoundingMode.HALF_UP).toDouble(),
+                expense = expenseBd.setScale(scale, RoundingMode.HALF_UP).toDouble(),
+                currency = targetCurrency
+            )
         }
+        addSource(transactions) { recompute() }
+        addSource(_selectedDay) { recompute() }
+        addSource(_filterPeriod) { recompute() }
+        addSource(currency) { recompute() }
+        addSource(accountCurrencyMap) { recompute() }
     }
 
     init {
@@ -70,18 +131,32 @@ class TransactionsViewModel(context: Context, private val userId: Long) : ViewMo
 
     private fun loadSettingsAndAccounts() {
         viewModelScope.launch(Dispatchers.IO) {
+            CategoryCatalog.ensureDefaultsForUser(categoryDao, userId, appContext)
             val settings = settingsDao.getSettingsByUser(userId)
-            val accounts = accountDao.getAccountsByUserSync(userId)
+            val accountsList = accountDao.getAccountsByUserSync(userId)
             val targetCurrency = settings?.currency ?: "VND"
-            val map = accounts.associate { it.id to it.currency }
+            val map = accountsList.associate { it.id to it.currency }
             currency.postValue(targetCurrency)
             accountCurrencyMap.postValue(map)
         }
     }
 
-    fun deleteTransaction(tx: TransactionEntity) {
+    suspend fun isP2pTransaction(txId: Long): Boolean {
+        return withContext(Dispatchers.IO) {
+            db.p2pTransferDao().findByTransactionId(txId) != null
+        }
+    }
+
+    fun deleteOrReverseTransaction(
+        tx: TransactionEntity,
+        onComplete: (LedgerRepository.DeleteTxOutcome) -> Unit
+    ) {
+        if (!SessionManager.isSessionUnlocked(appContext) || tx.userId != userId) return
         viewModelScope.launch(Dispatchers.IO) {
-            txDao.deleteTransaction(tx)
+            val outcome = LedgerRepository.deleteOrReverseTransaction(db, userId, tx.id, appContext)
+            withContext(Dispatchers.Main) {
+                onComplete(outcome)
+            }
         }
     }
 
@@ -97,31 +172,27 @@ class TransactionsViewModel(context: Context, private val userId: Long) : ViewMo
         _filterAccountId.value = accountId
     }
 
-    fun setFilterPeriod(period: String) {
+    fun setFilterPeriod(period: TransactionPeriod) {
+        if (period != TransactionPeriod.SELECTED_DAY) {
+            _selectedDay.value = null
+        }
         _filterPeriod.value = period
     }
 
-    private fun getPeriodStart(period: String): Long? {
-        val calendar = Calendar.getInstance()
-        return when (period) {
-            "MONTH" -> {
-                calendar.set(Calendar.DAY_OF_MONTH, 1)
-                calendar.set(Calendar.HOUR_OF_DAY, 0)
-                calendar.set(Calendar.MINUTE, 0)
-                calendar.set(Calendar.SECOND, 0)
-                calendar.set(Calendar.MILLISECOND, 0)
-                calendar.timeInMillis
-            }
-            "30_DAYS" -> {
-                calendar.add(Calendar.DAY_OF_YEAR, -29)
-                calendar.set(Calendar.HOUR_OF_DAY, 0)
-                calendar.set(Calendar.MINUTE, 0)
-                calendar.set(Calendar.SECOND, 0)
-                calendar.set(Calendar.MILLISECOND, 0)
-                calendar.timeInMillis
-            }
-            else -> null
+    fun selectCalendarDay(year: Int, month1To12: Int, dayOfMonth: Int) {
+        _selectedDay.value = Triple(year, month1To12, dayOfMonth)
+        _filterPeriod.value = TransactionPeriod.SELECTED_DAY
+    }
+
+    fun clearCalendarDay() {
+        _selectedDay.value = null
+        if (_filterPeriod.value == TransactionPeriod.SELECTED_DAY) {
+            _filterPeriod.value = TransactionPeriod.ALL
         }
+    }
+
+    fun setFilterCategory(category: CategoryEntity?) {
+        _filterCategory.value = category
     }
 
     class Factory(private val ctx: Context, private val userId: Long) : ViewModelProvider.Factory {

@@ -25,6 +25,15 @@ interface FinancialAccountDao {
     @Query("SELECT * FROM financial_accounts WHERE id = :accountId LIMIT 1")
     suspend fun getAccountById(accountId: Long): FinancialAccountEntity?
 
+    @Query("SELECT * FROM financial_accounts WHERE id = :accountId AND user_id = :userId LIMIT 1")
+    suspend fun getAccountByIdForUser(accountId: Long, userId: Long): FinancialAccountEntity?
+
+    @Query("SELECT * FROM financial_accounts WHERE user_id = :userId AND is_active = 1 AND account_type = 'BANK' AND is_linked = 1 ORDER BY created_at ASC")
+    suspend fun getLinkedBankAccountsSync(userId: Long): List<FinancialAccountEntity>
+
+    @Query("DELETE FROM financial_accounts WHERE id = :accountId AND user_id = :userId")
+    suspend fun deleteAccountByIdForUser(accountId: Long, userId: Long): Int
+
     @Query("SELECT COUNT(*) FROM financial_accounts WHERE user_id = :userId")
     suspend fun getAccountCount(userId: Long): Int
 }

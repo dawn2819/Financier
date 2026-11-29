@@ -26,7 +26,8 @@ import androidx.room.PrimaryKey
         Index("user_id"), 
         Index("account_id"),
         Index(value = ["user_id", "date_ms"]),
-        Index(value = ["user_id", "type", "date_ms"])
+        Index(value = ["user_id", "type", "date_ms"]),
+        Index(value = ["user_id", "category_id"])
     ]
 )
 data class TransactionEntity(
@@ -48,6 +49,9 @@ data class TransactionEntity(
     @ColumnInfo(name = "category")
     val category: String, // "food", "transport", "shopping", ...
 
+    @ColumnInfo(name = "category_id")
+    val categoryId: Long? = null,
+
     @ColumnInfo(name = "note")
     val note: String = "",
 
@@ -56,6 +60,9 @@ data class TransactionEntity(
 
     @ColumnInfo(name = "is_sms_synced")
     val isSmsSynced: Boolean = false,
+
+    @ColumnInfo(name = "version", defaultValue = "1")
+    val version: Int = 1,
 
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis()

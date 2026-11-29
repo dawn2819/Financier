@@ -1,26 +1,46 @@
 package com.financier.app.ui.profile
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AnimationUtils
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.financier.app.R
-import com.financier.app.common.LocaleHelper
 import com.financier.app.common.AppAudio
 import com.financier.app.common.AppThemePreferences
+import com.financier.app.common.AuthVault
+import com.financier.app.common.BiometricCryptoManager
+import com.financier.app.common.DeviceEnvironmentAdvisor
+import com.financier.app.common.LocaleHelper
+import com.financier.app.common.ProfileAuthHelper
+import com.financier.app.common.ScreenSecurityHelper
+import com.financier.app.common.SecureStorageException
 import com.financier.app.common.SessionManager
+import com.financier.app.data.backup.BackupUiHelper
+import com.financier.app.data.backup.ProfileBackupManager
 import com.financier.app.data.local.AppDatabase
 import com.financier.app.data.local.entity.AppSettingsEntity
 import com.financier.app.databinding.FragmentProfileBinding
 import com.financier.app.ui.auth.LoginActivity
+import com.financier.app.ui.transactions.ManageCategoriesBottomSheet
+import com.financier.app.widget.FinanceWidgetProvider
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -32,9 +52,96 @@ class ProfileFragment : Fragment() {
     private val binding get() = _binding!!
     private var currentSettings: AppSettingsEntity? = null
     private var isLoadingSettings = true // Prevent toggle listeners firing during load
+    private var pendingBackupRecoveryPassword: String? = null
+
+    private val requestNotificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted && isAdded) {
+            Toast.makeText(
+                requireContext(),
+                R.string.notifications_permission_denied_notice,
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
 
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         uri?.let { handleAvatarSelected(it) }
+    }
+
+    private val createBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri: Uri? ->
+        val recoveryPass = pendingBackupRecoveryPassword
+        pendingBackupRecoveryPassword = null
+        if (uri == null || recoveryPass.isNullOrEmpty()) return@registerForActivityResult
+        val ctx = requireContext()
+        val uid = SessionManager.getUserId(ctx)
+        if (!SessionManager.isSessionUnlocked(ctx) || uid <= 0L) {
+            Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+            return@registerForActivityResult
+        }
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val db = AppDatabase.getDatabase(ctx.applicationContext)
+                val summary = ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                    ProfileBackupManager.exportProfileBackup(
+                        db = db,
+                        userId = uid,
+                        outputStream = out,
+                        recoveryPassword = recoveryPass
+                    )
+                } ?: throw IllegalStateException("Unable to open destination file.")
+                withContext(Dispatchers.Main) {
+                    if (isAdded) {
+                        Toast.makeText(
+                            ctx,
+                            getString(R.string.backup_export_success, summary.transactionCount, summary.accountCount),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    if (isAdded) {
+                        Toast.makeText(
+                            ctx,
+                            getString(R.string.backup_export_failed, e.message ?: "Unknown error"),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private val openBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri ?: return@registerForActivityResult
+        val ctx = requireContext()
+        if (!SessionManager.isSessionUnlocked(ctx) || SessionManager.getUserId(ctx) <= 0L) {
+            Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+            return@registerForActivityResult
+        }
+        BackupUiHelper.startRestoreFlow(ctx, viewLifecycleOwner, uri) { result ->
+            if (!isAdded) return@startRestoreFlow
+            val restoredDialog = MaterialAlertDialogBuilder(ctx)
+                .setTitle(R.string.backup_restore_done_title)
+                .setMessage(
+                    getString(
+                        R.string.backup_restore_done_msg,
+                        result.username,
+                        result.importedAccounts,
+                        result.importedTransactions
+                    )
+                )
+                .setPositiveButton(android.R.string.ok, null)
+                .create()
+            ScreenSecurityHelper.applySecureFlags(restoredDialog.window)
+            restoredDialog.show()
+        }
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -70,6 +177,65 @@ class ProfileFragment : Fragment() {
             findNavController().navigate(R.id.manageAccountsFragment)
         }
 
+        // Manage dynamic categories (Income + Expense)
+        binding.rowManageCategories.setOnClickListener {
+            AppAudio.playClick(requireContext())
+            ManageCategoriesBottomSheet().show(parentFragmentManager, "manage_categories")
+        }
+
+        // Export encrypted profile backup (recent auth + recovery passphrase + SAF CreateDocument)
+        binding.rowBackupExport.setOnClickListener {
+            AppAudio.playClick(requireContext())
+            val ctx = requireContext()
+            val uid = SessionManager.getUserId(ctx)
+            if (!SessionManager.isSessionUnlocked(ctx) || uid <= 0L) {
+                Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            ProfileAuthHelper.promptOwnerPassword(
+                context = ctx,
+                lifecycleOwner = viewLifecycleOwner,
+                userId = uid,
+                title = getString(R.string.backup_export_title),
+                message = getString(R.string.backup_auth_required_msg),
+                positiveLabel = getString(R.string.continue_action),
+                onVerified = {
+                    if (!isAdded || _binding == null) return@promptOwnerPassword
+                    BackupUiHelper.promptExportRecoveryPassword(ctx) { recoveryPass ->
+                        pendingBackupRecoveryPassword = recoveryPass
+                        val username = SessionManager.getUsername(ctx).ifBlank { "profile" }
+                        val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
+                            .format(java.util.Date())
+                        createBackupLauncher.launch("financier_${username}_$stamp.fnbak")
+                    }
+                }
+            )
+        }
+
+        // Restore encrypted profile backup into a new isolated profile (recent auth + SAF OpenDocument)
+        binding.rowBackupRestore.setOnClickListener {
+            AppAudio.playClick(requireContext())
+            val ctx = requireContext()
+            val uid = SessionManager.getUserId(ctx)
+            if (!SessionManager.isSessionUnlocked(ctx) || uid <= 0L) {
+                Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            ProfileAuthHelper.promptOwnerPassword(
+                context = ctx,
+                lifecycleOwner = viewLifecycleOwner,
+                userId = uid,
+                title = getString(R.string.backup_restore_title),
+                message = getString(R.string.backup_auth_required_msg),
+                positiveLabel = getString(R.string.continue_action),
+                onVerified = {
+                    if (isAdded && _binding != null) {
+                        openBackupLauncher.launch(arrayOf("*/*"))
+                    }
+                }
+            )
+        }
+
         // Bank SMS Link
         binding.rowBankLink.setOnClickListener {
             findNavController().navigate(R.id.action_profile_to_bank_link)
@@ -83,34 +249,121 @@ class ProfileFragment : Fragment() {
             findNavController().navigate(R.id.action_profile_to_crypto)
         }
 
-        // Sign out
-        binding.btnSignOut.setOnClickListener {
+        // App PIN management (owner password required)
+        binding.rowAppPin.setOnClickListener {
             AppAudio.playClick(requireContext())
-            SessionManager.clearSession(requireContext())
-            startActivity(Intent(requireContext(), LoginActivity::class.java))
+            val uid = SessionManager.getUserId(requireContext())
+            if (!SessionManager.isSessionUnlocked(requireContext()) || uid <= 0L) {
+                Toast.makeText(requireContext(), R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            ProfileAuthHelper.promptOwnerPassword(
+                context = requireContext(),
+                lifecycleOwner = viewLifecycleOwner,
+                userId = uid,
+                title = getString(R.string.app_pin_manage_title),
+                message = getString(R.string.app_pin_verify_password_msg),
+                positiveLabel = getString(android.R.string.ok),
+                onVerified = {
+                    if (isAdded && _binding != null) {
+                        showManageAppPinDialog(uid)
+                    }
+                }
+            )
+        }
+
+        // Manual immediate lock
+        binding.rowLockNow.setOnClickListener {
+            AppAudio.playClick(requireContext())
+            val ctx = requireContext()
+            SessionManager.lockSession(ctx)
+            FinanceWidgetProvider.updateAll(ctx)
+            val intent = Intent(ctx, LoginActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                putExtra("require_authentication", true)
+            }
+            startActivity(intent)
             requireActivity().finish()
         }
 
-        // Notifications toggle
-        binding.switchNotifications.setOnCheckedChangeListener { _, checked ->
-            if (!isLoadingSettings) saveSettings { it.copy(notificationsOn = checked) }
+        // Sign out
+        binding.btnSignOut.setOnClickListener {
+            AppAudio.playClick(requireContext())
+            val ctx = requireContext()
+            SessionManager.clearSession(ctx)
+            FinanceWidgetProvider.updateAll(ctx)
+            val intent = Intent(ctx, LoginActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            }
+            startActivity(intent)
+            requireActivity().finish()
         }
 
-        // Biometric toggle
-        binding.switchBiometric.setOnCheckedChangeListener { _, checked ->
+        // Notifications toggle (handles runtime POST_NOTIFICATIONS on Android 13+)
+        binding.switchNotifications.setOnCheckedChangeListener { _, checked ->
             if (!isLoadingSettings) {
-                if (checked && BiometricManager.from(requireContext()).canAuthenticate(
-                        BiometricManager.Authenticators.BIOMETRIC_WEAK
-                    ) != BiometricManager.BIOMETRIC_SUCCESS
-                ) {
-                    binding.switchBiometric.isChecked = false
-                    android.widget.Toast.makeText(
-                        requireContext(), R.string.biometric_failed_fallback_pw, android.widget.Toast.LENGTH_LONG
-                    ).show()
-                    return@setOnCheckedChangeListener
+                saveSettings { it.copy(notificationsOn = checked) }
+                if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val granted = ContextCompat.checkSelfPermission(
+                        requireContext(),
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!granted) {
+                        requestNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
-                saveSettings { it.copy(biometricEnabled = checked) }
             }
+        }
+
+        // Device environment advisory (S13: purely advisory, never blocks ledger)
+        updateDeviceEnvironmentStatus()
+        binding.rowDeviceEnvironment.setOnClickListener {
+            AppAudio.playClick(requireContext())
+            showDeviceEnvironmentAdvisoryDialog()
+        }
+
+        // Strong Biometric (Class 3 + CryptoObject) toggle
+        binding.switchBiometric.setOnCheckedChangeListener { _, checked ->
+            if (isLoadingSettings) return@setOnCheckedChangeListener
+            val ctx = requireContext()
+            val uid = SessionManager.getUserId(ctx)
+            if (!checked) {
+                BiometricCryptoManager.invalidateEnrollment(ctx, uid)
+                saveSettings { it.copy(biometricEnabled = false) }
+                Toast.makeText(ctx, R.string.biometric_disabled_notice, Toast.LENGTH_SHORT).show()
+                return@setOnCheckedChangeListener
+            }
+
+            if (!SessionManager.isSessionUnlocked(ctx) || uid <= 0L) {
+                setBiometricSwitchSilently(false)
+                Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+                return@setOnCheckedChangeListener
+            }
+
+            if (!BiometricCryptoManager.canUseStrongBiometric(ctx)) {
+                setBiometricSwitchSilently(false)
+                Toast.makeText(ctx, R.string.biometric_strong_unavailable, Toast.LENGTH_LONG).show()
+                return@setOnCheckedChangeListener
+            }
+
+            ProfileAuthHelper.promptOwnerPassword(
+                context = ctx,
+                lifecycleOwner = viewLifecycleOwner,
+                userId = uid,
+                title = getString(R.string.biometric_enable_confirm_title),
+                message = getString(R.string.biometric_enable_confirm_message),
+                positiveLabel = getString(android.R.string.ok),
+                onVerified = {
+                    if (isAdded && _binding != null) {
+                        beginStrongBiometricEnrollment(uid)
+                    }
+                },
+                onCancelOrFail = {
+                    if (isAdded && _binding != null) {
+                        setBiometricSwitchSilently(false)
+                    }
+                }
+            )
         }
 
         binding.switchBackgroundMusic.setOnCheckedChangeListener { _, checked ->
@@ -129,25 +382,200 @@ class ProfileFragment : Fragment() {
         }
     }
 
+    private fun setBiometricSwitchSilently(checked: Boolean) {
+        val currentBinding = _binding ?: return
+        val wasLoading = isLoadingSettings
+        isLoadingSettings = true
+        currentBinding.switchBiometric.isChecked = checked
+        isLoadingSettings = wasLoading
+    }
+
+    private fun beginStrongBiometricEnrollment(userId: Long) {
+        val ctx = requireContext()
+        val cipher = BiometricCryptoManager.prepareEnrollmentCipher(userId)
+        if (cipher == null) {
+            setBiometricSwitchSilently(false)
+            Toast.makeText(ctx, R.string.biometric_strong_unavailable, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val executor = ContextCompat.getMainExecutor(ctx)
+        val prompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    super.onAuthenticationSucceeded(result)
+                    val authCipher = result.cryptoObject?.cipher
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        val saved = BiometricCryptoManager.completeEnrollment(ctx, userId, authCipher)
+                        withContext(Dispatchers.Main) {
+                            if (!isAdded || _binding == null) return@withContext
+                            if (saved) {
+                                setBiometricSwitchSilently(true)
+                                saveSettings { it.copy(biometricEnabled = true) }
+                                Toast.makeText(ctx, R.string.biometric_enabled_notice, Toast.LENGTH_SHORT).show()
+                            } else {
+                                BiometricCryptoManager.invalidateEnrollment(ctx, userId)
+                                setBiometricSwitchSilently(false)
+                                Toast.makeText(ctx, R.string.biometric_strong_unavailable, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    super.onAuthenticationError(errorCode, errString)
+                    if (!isAdded || _binding == null) return
+                    BiometricCryptoManager.invalidateEnrollment(ctx, userId)
+                    setBiometricSwitchSilently(false)
+                    if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
+                        errorCode != BiometricPrompt.ERROR_USER_CANCELED
+                    ) {
+                        Toast.makeText(ctx, errString, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        )
+
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(getString(R.string.biometric_enable_confirm_title))
+            .setSubtitle(getString(R.string.biometric_subtitle))
+            .setNegativeButtonText(getString(R.string.cancel))
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .build()
+
+        try {
+            prompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
+        } catch (_: Exception) {
+            BiometricCryptoManager.invalidateEnrollment(ctx, userId)
+            setBiometricSwitchSilently(false)
+            Toast.makeText(ctx, R.string.biometric_strong_unavailable, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showManageAppPinDialog(userId: Long) {
+        val ctx = requireContext()
+        val hasPin = AuthVault.hasAppPin(ctx, userId)
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val pinInput = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = getString(R.string.app_pin_enter_new_hint)
+            setSingleLine(true)
+        }
+        val confirmInput = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = getString(R.string.app_pin_confirm_new_hint)
+            setSingleLine(true)
+        }
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(pinInput)
+            addView(confirmInput)
+        }
+
+        val builder = AlertDialog.Builder(ctx)
+            .setTitle(getString(if (hasPin) R.string.app_pin_change_action else R.string.app_pin_set_action))
+            .setView(container)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(R.string.cancel, null)
+
+        if (hasPin) {
+            builder.setNeutralButton(R.string.app_pin_remove_action) { _, _ ->
+                try {
+                    AuthVault.clearAppPin(ctx, userId)
+                    binding.tvAppPinStatus.setText(R.string.app_pin_status_off)
+                    Toast.makeText(ctx, R.string.app_pin_removed_notice, Toast.LENGTH_SHORT).show()
+                } catch (_: SecureStorageException) {
+                    Toast.makeText(ctx, R.string.keystore_unavailable_error, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        val dialog = builder.create()
+        ScreenSecurityHelper.applySecureFlags(dialog.window)
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val pin = pinInput.text?.toString()?.trim().orEmpty()
+            val confirm = confirmInput.text?.toString()?.trim().orEmpty()
+            if (!AuthVault.isValidPinFormat(pin)) {
+                Toast.makeText(ctx, R.string.app_pin_format_error, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (pin != confirm) {
+                Toast.makeText(ctx, R.string.app_pin_mismatch_error, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            lifecycleScope.launch(Dispatchers.IO) {
+                val savedOk = try {
+                    AuthVault.saveAppPin(ctx, userId, pin)
+                    true
+                } catch (_: SecureStorageException) {
+                    false
+                }
+                withContext(Dispatchers.Main) {
+                    if (!isAdded || _binding == null) return@withContext
+                    if (savedOk) {
+                        binding.tvAppPinStatus.setText(R.string.app_pin_status_on)
+                        Toast.makeText(ctx, R.string.app_pin_saved_notice, Toast.LENGTH_SHORT).show()
+                        dialog.dismiss()
+                    } else {
+                        Toast.makeText(ctx, R.string.keystore_unavailable_error, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
     private fun loadSettings(userId: Long) {
         isLoadingSettings = true
         lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(requireContext())
+            val ctx = requireContext()
+            val db = AppDatabase.getDatabase(ctx)
             val settings = db.settingsDao().getSettingsByUser(userId)
+            val hasPin = AuthVault.hasAppPin(ctx, userId)
+            val strongAvailable = BiometricCryptoManager.canUseStrongBiometric(ctx)
+            var effectiveBiometric = settings?.biometricEnabled ?: false
+            var invalidated = false
+            if (effectiveBiometric) {
+                when (BiometricCryptoManager.prepareUnlockCipher(ctx, userId)) {
+                    is BiometricCryptoManager.UnlockCipherResult.Ready -> {
+                        effectiveBiometric = strongAvailable
+                    }
+                    BiometricCryptoManager.UnlockCipherResult.Invalidated -> {
+                        effectiveBiometric = false
+                        invalidated = true
+                        settings?.let { db.settingsDao().insertSettings(it.copy(biometricEnabled = false)) }
+                    }
+                    BiometricCryptoManager.UnlockCipherResult.Unavailable -> {
+                        effectiveBiometric = false
+                    }
+                }
+            }
             withContext(Dispatchers.Main) {
+                if (!isAdded || _binding == null) return@withContext
                 currentSettings = settings
-                binding.switchBackgroundMusic.isChecked = AppAudio.isMusicEnabled(requireContext())
-                binding.switchSoundEffects.isChecked = AppAudio.areSoundEffectsEnabled(requireContext())
+                binding.tvAppPinStatus.setText(
+                    if (hasPin) R.string.app_pin_status_on else R.string.app_pin_status_off
+                )
+                binding.switchBackgroundMusic.isChecked = AppAudio.isMusicEnabled(ctx)
+                binding.switchSoundEffects.isChecked = AppAudio.areSoundEffectsEnabled(ctx)
                 settings?.let {
                     binding.switchNotifications.isChecked = it.notificationsOn
-                    binding.switchBiometric.isChecked = it.biometricEnabled
+                    binding.switchBiometric.isChecked = effectiveBiometric
                     binding.tvCurrency.text = it.currency
                     binding.tvLanguage.text = if (it.language == "vi")
                         getString(R.string.lang_vietnamese)
                     else
                         getString(R.string.lang_english)
+                } ?: run {
+                    binding.switchBiometric.isChecked = false
                 }
-                val appearance = AppThemePreferences.selectedMode(requireContext()) ?: settings?.let {
+                if (invalidated) {
+                    Toast.makeText(ctx, R.string.biometric_invalidated_notice, Toast.LENGTH_LONG).show()
+                }
+                val appearance = AppThemePreferences.selectedMode(ctx) ?: settings?.let {
                     if (it.darkMode) AppThemePreferences.DARK else AppThemePreferences.LIGHT
                 } ?: AppThemePreferences.SYSTEM
                 binding.tvAppearance.text = when (appearance) {
@@ -250,12 +678,66 @@ class ProfileFragment : Fragment() {
                     }
 
                     withContext(Dispatchers.Main) {
-                        loadAvatar()
+                        if (isAdded && _binding != null) loadAvatar()
                     }
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
+            } catch (_: Exception) {
+                // Fail safely without emitting storage/file paths to logcat.
             }
+        }
+    }
+
+    private fun updateDeviceEnvironmentStatus() {
+        val currentBinding = _binding ?: return
+        val assessment = DeviceEnvironmentAdvisor.assess(requireContext())
+        when (assessment.level) {
+            DeviceEnvironmentAdvisor.AdvisoryLevel.ROOT_SUSPECTED -> {
+                currentBinding.tvDeviceEnvironmentStatus.setText(R.string.device_env_status_root)
+                currentBinding.tvDeviceEnvironmentStatus.setTextColor(
+                    ContextCompat.getColor(requireContext(), R.color.error)
+                )
+            }
+            DeviceEnvironmentAdvisor.AdvisoryLevel.DEVELOPER_OPTIONS_ONLY -> {
+                currentBinding.tvDeviceEnvironmentStatus.setText(R.string.device_env_status_dev)
+                currentBinding.tvDeviceEnvironmentStatus.setTextColor(
+                    ContextCompat.getColor(requireContext(), R.color.primary)
+                )
+            }
+            DeviceEnvironmentAdvisor.AdvisoryLevel.NORMAL -> {
+                currentBinding.tvDeviceEnvironmentStatus.setText(R.string.device_env_status_normal)
+                currentBinding.tvDeviceEnvironmentStatus.setTextColor(
+                    ContextCompat.getColor(requireContext(), R.color.on_surface_variant)
+                )
+            }
+        }
+    }
+
+    private fun showDeviceEnvironmentAdvisoryDialog() {
+        val ctx = requireContext()
+        val assessment = DeviceEnvironmentAdvisor.assess(ctx)
+        val devState = when (assessment.developerOptionsEnabled) {
+            true -> getString(R.string.device_env_value_enabled)
+            false -> getString(R.string.device_env_value_disabled)
+            null -> getString(R.string.device_env_value_unknown)
+        }
+        val rootState = if (assessment.rootIndicatorsDetected) {
+            "${getString(R.string.device_env_status_root)} (${assessment.matchedRootSignals.size})"
+        } else {
+            getString(R.string.device_env_status_normal)
+        }
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.device_env_dialog_title)
+            .setMessage(getString(R.string.device_env_dialog_body, devState, rootState))
+            .setPositiveButton(android.R.string.ok, null)
+            .create()
+        ScreenSecurityHelper.applySecureFlags(dialog.window)
+        dialog.show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (_binding != null && isAdded) {
+            updateDeviceEnvironmentStatus()
         }
     }
 

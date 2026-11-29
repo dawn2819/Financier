@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.financier.app.R
 import com.financier.app.common.CurrencyFormatter
@@ -18,6 +19,9 @@ import com.github.mikephil.charting.data.*
 import com.github.mikephil.charting.formatter.IndexAxisValueFormatter
 import com.github.mikephil.charting.formatter.PercentFormatter
 import com.github.mikephil.charting.formatter.ValueFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -33,63 +37,64 @@ class ReportsFragment : Fragment() {
     private val createPdfLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri ->
-        uri?.let {
-            try {
-                val outputStream = requireContext().contentResolver.openOutputStream(it)
-                if (outputStream != null) {
-                    val filterText = when (viewModel.filter.value ?: TimeFilter.MONTH) {
-                        TimeFilter.DAY -> getString(R.string.filter_day)
-                        TimeFilter.WEEK -> getString(R.string.filter_week)
-                        TimeFilter.MONTH -> getString(R.string.filter_month)
-                        TimeFilter.YEAR -> getString(R.string.filter_year)
-                    }
-                    val income = viewModel.totalIncome.value ?: 0.0
-                    val expense = viewModel.totalExpense.value ?: 0.0
-                    val categories = viewModel.categorySpending.value ?: emptyList()
-
-                    ReportExportHelper.exportToPdf(
-                        requireContext(),
-                        outputStream,
-                        filterText,
-                        currentCurrency,
-                        income,
-                        expense,
-                        categories
-                    )
-                    outputStream.close()
-                    android.widget.Toast.makeText(requireContext(), "PDF exported successfully", android.widget.Toast.LENGTH_LONG).show()
-                }
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(requireContext(), "Failed to export PDF: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
-            }
-        }
+        uri ?: return@registerForActivityResult
+        exportReportToUri(uri = uri, isPdf = true)
     }
 
     private val createCsvLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
         uri ?: return@registerForActivityResult
-        try {
-            val income = viewModel.totalIncome.value ?: 0.0
-            val expense = viewModel.totalExpense.value ?: 0.0
-            val categories = viewModel.categorySpending.value.orEmpty()
-            requireContext().contentResolver.openOutputStream(uri)?.use { outputStream ->
-                ReportExportHelper.exportToCsv(
-                    outputStream = outputStream,
-                    filterText = currentFilterLabel(),
-                    currency = currentCurrency,
-                    totalIncome = income,
-                    totalExpense = expense,
-                    categories = categories
-                )
-            } ?: throw IllegalStateException("Unable to open the selected file")
-            android.widget.Toast.makeText(requireContext(), R.string.csv_export_success, android.widget.Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            android.widget.Toast.makeText(
-                requireContext(),
-                getString(R.string.csv_export_failed, e.message ?: "Unknown error"),
-                android.widget.Toast.LENGTH_LONG
-            ).show()
+        exportReportToUri(uri = uri, isPdf = false)
+    }
+
+    private fun exportReportToUri(uri: android.net.Uri, isPdf: Boolean) {
+        val ctx = requireContext()
+        if (!SessionManager.isSessionUnlocked(ctx) || SessionManager.getUserId(ctx) <= 0L) {
+            android.widget.Toast.makeText(ctx, R.string.p2p_session_locked_error, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val filterLabel = currentFilterLabel()
+        val exportCurrency = currentCurrency
+        val income = viewModel.totalIncome.value ?: 0.0
+        val expense = viewModel.totalExpense.value ?: 0.0
+        val categories = viewModel.categorySpending.value.orEmpty()
+
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                if (!SessionManager.isSessionUnlocked(ctx) || SessionManager.getUserId(ctx) <= 0L) {
+                    return@launch
+                }
+                ctx.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                    if (isPdf) {
+                        ReportExportHelper.exportToPdf(ctx, outputStream, filterLabel, exportCurrency, income, expense, categories)
+                    } else {
+                        ReportExportHelper.exportToCsv(outputStream, filterLabel, exportCurrency, income, expense, categories)
+                    }
+                } ?: throw IllegalStateException("Unable to open the selected file")
+                withContext(Dispatchers.Main) {
+                    if (isAdded) {
+                        android.widget.Toast.makeText(
+                            ctx,
+                            if (isPdf) R.string.pdf_export_success else R.string.csv_export_success,
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    if (isAdded) {
+                        android.widget.Toast.makeText(
+                            ctx,
+                            getString(
+                                if (isPdf) R.string.pdf_export_failed else R.string.csv_export_failed,
+                                e.message ?: "Unknown error"
+                            ),
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
         }
     }
 
@@ -110,14 +115,33 @@ class ReportsFragment : Fragment() {
         observeData()
 
         binding.btnExportPdf.setOnClickListener {
-            val sdf = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-            val filename = "financier_report_${sdf.format(Date())}.pdf"
-            createPdfLauncher.launch(filename)
+            confirmAndLaunchExport(isPdf = true)
         }
         binding.btnExportCsv.setOnClickListener {
-            val sdf = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-            createCsvLauncher.launch("financier_report_${sdf.format(Date())}.csv")
+            confirmAndLaunchExport(isPdf = false)
         }
+    }
+
+    private fun confirmAndLaunchExport(isPdf: Boolean) {
+        val ctx = requireContext()
+        if (!SessionManager.isSessionUnlocked(ctx) || SessionManager.getUserId(ctx) <= 0L) {
+            android.widget.Toast.makeText(ctx, R.string.p2p_session_locked_error, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val periodLabel = currentFilterLabel()
+        androidx.appcompat.app.AlertDialog.Builder(ctx)
+            .setTitle(if (isPdf) R.string.export_pdf else R.string.export_csv)
+            .setMessage(getString(R.string.report_export_confirm_message, periodLabel, currentCurrency))
+            .setPositiveButton(R.string.continue_action) { _, _ ->
+                val sdf = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
+                if (isPdf) {
+                    createPdfLauncher.launch("financier_report_${sdf.format(Date())}.pdf")
+                } else {
+                    createCsvLauncher.launch("financier_report_${sdf.format(Date())}.csv")
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun setupCharts() {
@@ -253,10 +277,10 @@ class ReportsFragment : Fragment() {
             return
         }
 
-        val entries = items.map { PieEntry(it.percentage, it.category) }
+        val entries = items.map { PieEntry(it.percentage, it.displayName.ifBlank { it.category }) }
         val colors = items.map { item ->
-            val (_, _, colorHex) = TransactionAdapter.getCategoryInfo(requireContext(), item.category)
-            try { Color.parseColor(colorHex) } catch (_: Exception) { Color.GRAY }
+            val hex = com.financier.app.common.CategoryCatalog.validColorOrDefault(item.colorHex)
+            try { Color.parseColor(hex) } catch (_: Exception) { Color.GRAY }
         }
 
         val dataSet = PieDataSet(entries, "").apply {

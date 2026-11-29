@@ -3,33 +3,69 @@ package com.financier.app.ui.auth
 import android.animation.ObjectAnimator
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputType
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
-import androidx.biometric.BiometricPrompt
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
-import java.util.concurrent.Executor
-import androidx.appcompat.app.AppCompatDelegate
+import androidx.lifecycle.lifecycleScope
 import com.financier.app.MainActivity
 import com.financier.app.R
+import com.financier.app.common.AuthVault
+import com.financier.app.common.BiometricCryptoManager
 import com.financier.app.common.LocaleHelper
+import com.financier.app.common.ScreenSecurityHelper
+import com.financier.app.common.SecureStorageException
 import com.financier.app.common.SecurityUtils
 import com.financier.app.common.SessionManager
+import com.financier.app.data.backup.BackupUiHelper
 import com.financier.app.data.local.AppDatabase
+import com.financier.app.data.local.DatabaseKeyException
+import com.financier.app.data.news.NewsUrlPolicy
 import com.financier.app.databinding.ActivityLoginBinding
+import com.financier.app.widget.FinanceWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
 
 class LoginActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityLoginBinding
     private lateinit var db: AppDatabase
+
+    private var isLockedSessionMode = false
+    private var isPinUnlockMode = false
+    private var lockedUserId = -1L
+    private var lockedUsername = ""
+    private var lockedUserHasPin = false
+    private var strongBiometricAvailable = false
+
+    private val openRestoreBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri ?: return@registerForActivityResult
+        BackupUiHelper.startRestoreFlow(this, this, uri) { result ->
+            android.widget.Toast.makeText(
+                this,
+                getString(
+                    R.string.backup_restore_done_msg,
+                    result.username,
+                    result.importedAccounts,
+                    result.importedTransactions
+                ),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            onRegisterSuccess(result.username)
+        }
+    }
 
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(LocaleHelper.applyCurrentLocale(newBase))
@@ -37,180 +73,193 @@ class LoginActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
+        ScreenSecurityHelper.applySecureWindow(this)
         requestHighRefreshRate()
 
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        db = AppDatabase.getDatabase(this)
+        if (!SessionManager.isSecureStorageHealthy(this)) {
+            setupListeners()
+            binding.btnLogin.isEnabled = false
+            showError(getString(R.string.keystore_unavailable_error))
+            return
+        }
 
+        db = try {
+            AppDatabase.getDatabase(this)
+        } catch (_: DatabaseKeyException) {
+            setupListeners()
+            binding.btnLogin.isEnabled = false
+            showError(getString(R.string.db_recovery_required_error))
+            return
+        }
         setupListeners()
+        evaluateSessionState()
+    }
 
-        // Nếu đã đăng nhập trước đó thì kiểm tra khóa sinh trắc học và theme
-        if (SessionManager.isLoggedIn(this)) {
-            val userId = SessionManager.getUserId(this)
-            val username = SessionManager.getUsername(this)
-            binding.etUsername.setText(username) // Prefill in case of biometric fallback
-            val requiresAuthentication = intent.getBooleanExtra("require_authentication", false) ||
-                SessionManager.requiresReauthentication(this)
-            
-            lifecycleScope.launch(Dispatchers.IO) {
+    override fun onResume() {
+        super.onResume()
+        if (!SessionManager.isSecureStorageHealthy(this)) {
+            binding.btnLogin.isEnabled = false
+            showError(getString(R.string.keystore_unavailable_error))
+            return
+        }
+        if (isLockedSessionMode && SessionManager.isLoggedIn(this)) {
+            SessionManager.requiresReauthentication(this)
+        }
+    }
+
+    private fun evaluateSessionState() {
+        if (!SessionManager.isLoggedIn(this)) {
+            enterFullLoginMode()
+            playEntryAnimation()
+            return
+        }
+
+        val userId = SessionManager.getUserId(this)
+        val username = SessionManager.getUsername(this)
+        val requiresAuthentication = intent.getBooleanExtra("require_authentication", false) ||
+            SessionManager.requiresReauthentication(this)
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val user = db.userDao().getUserById(userId)
+                val revoked = user == null ||
+                    SessionManager.revokeDemoSessionIfInvalid(this@LoginActivity, user.role, user.passwordHash)
+                if (revoked) {
+                    SessionManager.clearSession(this@LoginActivity)
+                    withContext(Dispatchers.Main) {
+                        FinanceWidgetProvider.updateAll(this@LoginActivity)
+                        enterFullLoginMode()
+                        playEntryAnimation()
+                    }
+                    return@launch
+                }
+
                 val settings = db.settingsDao().getSettingsByUser(userId)
                 val biometricEnabled = settings?.biometricEnabled ?: false
                 val darkMode = settings?.darkMode ?: true
+                val hasPin = AuthVault.hasAppPin(this@LoginActivity, userId)
+                val bioReady = biometricEnabled && BiometricCryptoManager.isProfileBiometricReady(this@LoginActivity, userId)
+
                 withContext(Dispatchers.Main) {
                     val targetMode = if (darkMode) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
                     if (AppCompatDelegate.getDefaultNightMode() != targetMode) {
                         AppCompatDelegate.setDefaultNightMode(targetMode)
                     }
-                    // Chỉ yêu cầu xác thực lại khi đã quá 3 phút không sử dụng app (chạy nền)
-                    val shouldAuthenticate = requiresAuthentication
-                    if (!shouldAuthenticate) {
+
+                    if (!requiresAuthentication && SessionManager.isSessionUnlocked(this@LoginActivity)) {
                         SessionManager.clearBackgroundedAt(this@LoginActivity)
                         goToMain()
+                        return@withContext
+                    }
+
+                    SessionManager.lockSession(this@LoginActivity)
+                    FinanceWidgetProvider.updateAll(this@LoginActivity)
+                    enterLockedMode(
+                        userId = userId,
+                        username = username,
+                        hasPin = hasPin,
+                        biometricReady = bioReady
+                    )
+                    playEntryAnimation()
+
+                    if (bioReady && AuthVault.getRemainingLockoutMs(
+                            this@LoginActivity,
+                            AuthVault.profileLockoutScope(userId)
+                        ) == 0L
+                    ) {
+                        showBiometricPrompt()
                     } else {
-                        // Đã quá 3 phút: yêu cầu xác thực lại bằng mk hoặc sinh trắc học
-                        binding.tvError.visibility = View.GONE
-                        binding.tvLoginSubtitle.text = getString(R.string.reauthentication_password_prompt)
-                        playEntryAnimation()
-
-                        if (biometricEnabled && canAuthenticateBiometric()) {
-                            showBiometricPrompt()
-                        } else {
-                            // Tắt sinh trắc học hoặc không hỗ trợ: yêu cầu nhập mật khẩu bình thường (không báo lỗi đỏ)
-                            binding.etPassword.post {
-                                binding.etPassword.requestFocus()
-                                val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
-                                imm?.showSoftInput(binding.etPassword, InputMethodManager.SHOW_IMPLICIT)
-                            }
-                        }
+                        focusCredentialField()
                     }
                 }
-            }
-            return
-        }
-
-        playEntryAnimation()
-    }
-
-    private fun canAuthenticateBiometric(): Boolean =
-        BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
-            BiometricManager.BIOMETRIC_SUCCESS
-
-    private fun showBiometricPrompt() {
-        val executor = ContextCompat.getMainExecutor(this)
-        val biometricPrompt = BiometricPrompt(this, executor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    super.onAuthenticationError(errorCode, errString)
-                    // Nếu người dùng chủ động chọn "Dùng Mật Khẩu" hoặc hủy, không hiện thông báo lỗi đỏ
-                    if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
-                        errorCode != BiometricPrompt.ERROR_USER_CANCELED) {
-                        showError(getString(R.string.biometric_failed_fallback_pw))
-                    }
-                    binding.etPassword.post {
-                        binding.etPassword.requestFocus()
-                        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
-                        imm?.showSoftInput(binding.etPassword, InputMethodManager.SHOW_IMPLICIT)
-                    }
+            } catch (_: SecureStorageException) {
+                withContext(Dispatchers.Main) {
+                    binding.btnLogin.isEnabled = false
+                    showError(getString(R.string.keystore_unavailable_error))
                 }
-
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    super.onAuthenticationSucceeded(result)
-                    SessionManager.clearBackgroundedAt(this@LoginActivity)
-                    goToMain()
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    enterFullLoginMode()
+                    playEntryAnimation()
+                    showError(getString(R.string.error_generic))
                 }
-
-                override fun onAuthenticationFailed() {
-                    super.onAuthenticationFailed()
-                    showError(getString(R.string.biometric_failed_fallback_pw))
-                }
-            })
-
-        val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(getString(R.string.biometric_title))
-            .setSubtitle(getString(R.string.biometric_subtitle))
-            .setNegativeButtonText(getString(R.string.biometric_negative_button))
-            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
-            .build()
-
-        try {
-            biometricPrompt.authenticate(promptInfo)
-        } catch (_: IllegalArgumentException) {
-            binding.etPassword.post {
-                binding.etPassword.requestFocus()
-                val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
-                imm?.showSoftInput(binding.etPassword, InputMethodManager.SHOW_IMPLICIT)
-            }
-        } catch (_: SecurityException) {
-            binding.etPassword.post {
-                binding.etPassword.requestFocus()
-                val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
-                imm?.showSoftInput(binding.etPassword, InputMethodManager.SHOW_IMPLICIT)
             }
         }
     }
 
-    private fun requestHighRefreshRate() {
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                val display = this.display
-                val modes = display?.supportedModes
-                val maxRefreshRateMode = modes?.maxByOrNull { it.refreshRate }
-                if (maxRefreshRateMode != null) {
-                    val params = window.attributes
-                    params.preferredDisplayModeId = maxRefreshRateMode.modeId
-                    window.attributes = params
-                }
-            } else {
-                val params = window.attributes
-                params.preferredRefreshRate = 120f
-                window.attributes = params
-            }
-        } catch (e: Exception) {
-            // Avoid crash if display modes are not accessible
-        }
-    }
+    private fun enterFullLoginMode() {
+        isLockedSessionMode = false
+        isPinUnlockMode = false
+        lockedUserId = -1L
+        lockedUsername = ""
+        lockedUserHasPin = false
+        strongBiometricAvailable = false
 
-    private fun playEntryAnimation() {
-        // Fade in + slide up the login card
-        binding.root.post {
-            // Animate the entire scroll content with a fade-in
-            binding.root.alpha = 0f
-            ObjectAnimator.ofFloat(binding.root, "alpha", 0f, 1f).apply {
-                duration = 600
-                interpolator = DecelerateInterpolator()
-                start()
-            }
-        }
-    }
-
-    private fun setupListeners() {
-        // Clear error text when user starts typing
-        binding.etUsername.doAfterTextChanged { binding.tvError.visibility = View.GONE }
-        binding.etPassword.doAfterTextChanged { binding.tvError.visibility = View.GONE }
-
-        // Enter trên password field → đăng nhập
-        binding.etPassword.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
-                attemptLogin()
-                true
-            } else false
-        }
-
-        binding.btnLogin.setOnClickListener { attemptLogin() }
-
-        binding.tvRegister.setOnClickListener {
-            // Hiện dialog/fragment đăng ký
-            RegisterDialog().show(supportFragmentManager, "register")
-        }
-    }
-
-    fun onRegisterSuccess(registeredUsername: String) {
-        binding.etUsername.setText(registeredUsername)
+        binding.tilUsername.visibility = View.VISIBLE
+        binding.etUsername.isEnabled = true
+        binding.etUsername.setText("")
         binding.etPassword.setText("")
+        configureCredentialInput(pinMode = false)
+        binding.tvLoginSubtitle.text = getString(R.string.login_subtitle)
+        binding.btnLogin.text = getString(R.string.btn_login)
+        binding.btnBiometricUnlock.visibility = View.GONE
+        binding.layoutUnlockActions.visibility = View.GONE
         binding.tvError.visibility = View.GONE
+    }
+
+    private fun enterLockedMode(
+        userId: Long,
+        username: String,
+        hasPin: Boolean,
+        biometricReady: Boolean
+    ) {
+        isLockedSessionMode = true
+        lockedUserId = userId
+        lockedUsername = username
+        lockedUserHasPin = hasPin
+        strongBiometricAvailable = biometricReady
+        isPinUnlockMode = hasPin
+
+        binding.etUsername.setText(username)
+        binding.etUsername.isEnabled = false
+        binding.tilUsername.visibility = if (hasPin) View.GONE else View.VISIBLE
+        binding.etPassword.setText("")
+        configureCredentialInput(pinMode = isPinUnlockMode)
+        binding.tvError.visibility = View.GONE
+        binding.btnLogin.text = getString(R.string.unlock_button)
+        binding.btnBiometricUnlock.visibility = if (biometricReady) View.VISIBLE else View.GONE
+        binding.layoutUnlockActions.visibility = View.VISIBLE
+        binding.tvTogglePinPassword.visibility = if (hasPin) View.VISIBLE else View.GONE
+        binding.tvUnlockActionSep.visibility = if (hasPin) View.VISIBLE else View.GONE
+        updateLockedSubtitleAndToggle()
+    }
+
+    private fun updateLockedSubtitleAndToggle() {
+        if (isPinUnlockMode) {
+            binding.tvLoginSubtitle.text = getString(R.string.unlock_with_pin_prompt, lockedUsername)
+            binding.tvTogglePinPassword.text = getString(R.string.unlock_use_password)
+        } else {
+            binding.tvLoginSubtitle.text = getString(R.string.reauthentication_password_prompt)
+            binding.tvTogglePinPassword.text = getString(R.string.unlock_use_pin)
+        }
+    }
+
+    private fun configureCredentialInput(pinMode: Boolean) {
+        binding.tilPassword.hint = getString(
+            if (pinMode) R.string.unlock_with_pin_hint else R.string.password_hint
+        )
+        binding.etPassword.inputType = if (pinMode) {
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        } else {
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        binding.etPassword.setText("")
+    }
+
+    private fun focusCredentialField() {
         binding.etPassword.post {
             binding.etPassword.requestFocus()
             val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -218,13 +267,275 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    private fun attemptLogin() {
+    private fun showBiometricPrompt() {
+        val userId = lockedUserId
+        if (userId <= 0L) return
+
+        val remainingMs = try {
+            AuthVault.getRemainingLockoutMs(this, AuthVault.profileLockoutScope(userId))
+        } catch (_: SecureStorageException) {
+            showError(getString(R.string.keystore_unavailable_error))
+            return
+        }
+        if (remainingMs > 0L) {
+            showLockoutError(remainingMs)
+            return
+        }
+
+        val cipherResult = BiometricCryptoManager.prepareUnlockCipher(this, userId)
+        val cipher = when (cipherResult) {
+            is BiometricCryptoManager.UnlockCipherResult.Ready -> cipherResult.cipher
+            BiometricCryptoManager.UnlockCipherResult.Invalidated -> {
+                strongBiometricAvailable = false
+                binding.btnBiometricUnlock.visibility = View.GONE
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val currentSettings = db.settingsDao().getSettingsByUser(userId)
+                    if (currentSettings != null && currentSettings.biometricEnabled) {
+                        db.settingsDao().updateSettings(currentSettings.copy(biometricEnabled = false))
+                    }
+                }
+                showError(getString(R.string.biometric_invalidated_notice))
+                focusCredentialField()
+                return
+            }
+            BiometricCryptoManager.UnlockCipherResult.Unavailable -> {
+                strongBiometricAvailable = false
+                binding.btnBiometricUnlock.visibility = View.GONE
+                focusCredentialField()
+                return
+            }
+        }
+
+        val executor = ContextCompat.getMainExecutor(this)
+        val biometricPrompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    super.onAuthenticationError(errorCode, errString)
+                    if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
+                        errorCode != BiometricPrompt.ERROR_USER_CANCELED
+                    ) {
+                        showError(getString(R.string.biometric_failed_fallback_pw))
+                    }
+                    focusCredentialField()
+                }
+
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    super.onAuthenticationSucceeded(result)
+                    val verified = BiometricCryptoManager.verifyUnlockResult(
+                        this@LoginActivity,
+                        userId,
+                        result.cryptoObject?.cipher
+                    )
+                    if (!verified) {
+                        val lockMs = AuthVault.recordFailedAttempt(
+                            this@LoginActivity,
+                            AuthVault.profileLockoutScope(userId)
+                        )
+                        if (lockMs > 0L) {
+                            showLockoutError(lockMs)
+                        } else {
+                            showError(getString(R.string.biometric_invalidated_notice))
+                        }
+                        focusCredentialField()
+                        return
+                    }
+
+                    try {
+                        AuthVault.resetAttempts(this@LoginActivity, AuthVault.profileLockoutScope(userId))
+                        SessionManager.unlockSession(this@LoginActivity)
+                        FinanceWidgetProvider.updateAll(this@LoginActivity)
+                        goToMain()
+                    } catch (_: SecureStorageException) {
+                        showError(getString(R.string.keystore_unavailable_error))
+                    }
+                }
+
+                override fun onAuthenticationFailed() {
+                    super.onAuthenticationFailed()
+                    val lockMs = runCatching {
+                        AuthVault.recordFailedAttempt(this@LoginActivity, AuthVault.profileLockoutScope(userId))
+                    }.getOrDefault(0L)
+                    if (lockMs > 0L) {
+                        showLockoutError(lockMs)
+                    } else {
+                        showError(getString(R.string.biometric_failed_fallback_pw))
+                    }
+                }
+            }
+        )
+
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(getString(R.string.biometric_title))
+            .setSubtitle(getString(R.string.biometric_subtitle))
+            .setNegativeButtonText(
+                getString(if (lockedUserHasPin) R.string.unlock_use_pin else R.string.biometric_negative_button)
+            )
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .build()
+
+        try {
+            biometricPrompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
+        } catch (_: Exception) {
+            focusCredentialField()
+        }
+    }
+
+    private fun setupListeners() {
+        binding.etUsername.doAfterTextChanged { binding.tvError.visibility = View.GONE }
+        binding.etPassword.doAfterTextChanged { binding.tvError.visibility = View.GONE }
+
+        binding.etPassword.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                attemptLoginOrUnlock()
+                true
+            } else {
+                false
+            }
+        }
+
+        binding.btnLogin.setOnClickListener { attemptLoginOrUnlock() }
+
+        binding.btnBiometricUnlock.setOnClickListener {
+            if (isLockedSessionMode && strongBiometricAvailable) {
+                showBiometricPrompt()
+            }
+        }
+
+        binding.tvTogglePinPassword.setOnClickListener {
+            if (!isLockedSessionMode || !lockedUserHasPin) return@setOnClickListener
+            isPinUnlockMode = !isPinUnlockMode
+            binding.tilUsername.visibility = if (isPinUnlockMode) View.GONE else View.VISIBLE
+            configureCredentialInput(pinMode = isPinUnlockMode)
+            updateLockedSubtitleAndToggle()
+            binding.tvError.visibility = View.GONE
+            focusCredentialField()
+        }
+
+        binding.tvSwitchAccount.setOnClickListener {
+            SessionManager.clearSession(this)
+            FinanceWidgetProvider.updateAll(this)
+            enterFullLoginMode()
+            binding.etUsername.requestFocus()
+        }
+
+        binding.tvRegister.setOnClickListener {
+            RegisterDialog().show(supportFragmentManager, "register")
+        }
+
+        binding.tvRestoreBackup.setOnClickListener {
+            openRestoreBackupLauncher.launch(arrayOf("*/*"))
+        }
+    }
+
+    fun onRegisterSuccess(registeredUsername: String) {
+        if (isLockedSessionMode) {
+            SessionManager.clearSession(this)
+            enterFullLoginMode()
+        }
+        binding.etUsername.setText(registeredUsername)
+        binding.etPassword.setText("")
+        binding.tvError.visibility = View.GONE
+        focusCredentialField()
+    }
+
+    private fun attemptLoginOrUnlock() {
+        if (isLockedSessionMode && isPinUnlockMode) {
+            attemptPinUnlock()
+        } else {
+            attemptPasswordLogin()
+        }
+    }
+
+    private fun attemptPinUnlock() {
+        val pin = binding.etPassword.text?.toString()?.trim().orEmpty()
+        if (pin.isEmpty()) {
+            showError(getString(R.string.error_empty_fields))
+            shakeErrorView()
+            return
+        }
+        val userId = lockedUserId
+        if (userId <= 0L) {
+            enterFullLoginMode()
+            return
+        }
+
+        val scope = AuthVault.profileLockoutScope(userId)
+        val remainingMs = try {
+            AuthVault.getRemainingLockoutMs(this, scope)
+        } catch (_: SecureStorageException) {
+            showError(getString(R.string.keystore_unavailable_error))
+            return
+        }
+        if (remainingMs > 0L) {
+            showLockoutError(remainingMs)
+            shakeErrorView()
+            return
+        }
+
+        setLoading(true)
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val user = db.userDao().getUserById(userId)
+                if (user == null || SessionManager.revokeDemoSessionIfInvalid(this@LoginActivity, user.role, user.passwordHash)) {
+                    SessionManager.clearSession(this@LoginActivity)
+                    withContext(Dispatchers.Main) {
+                        setLoading(false)
+                        enterFullLoginMode()
+                        showError(getString(R.string.error_invalid_credentials))
+                    }
+                    return@launch
+                }
+
+                val pinValid = AuthVault.verifyAppPin(this@LoginActivity, userId, pin)
+                withContext(Dispatchers.Main) {
+                    setLoading(false)
+                    if (pinValid) {
+                        AuthVault.resetAttempts(this@LoginActivity, scope)
+                        SessionManager.unlockSession(this@LoginActivity)
+                        applyUserSettings(user.id)
+                        FinanceWidgetProvider.updateAll(this@LoginActivity)
+                        goToMain()
+                    } else {
+                        val lockMs = AuthVault.recordFailedAttempt(this@LoginActivity, scope)
+                        if (lockMs > 0L) showLockoutError(lockMs) else showError(getString(R.string.error_invalid_credentials))
+                        shakeErrorView()
+                    }
+                }
+            } catch (_: SecureStorageException) {
+                withContext(Dispatchers.Main) {
+                    setLoading(false)
+                    showError(getString(R.string.keystore_unavailable_error))
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    setLoading(false)
+                    showError(getString(R.string.error_generic))
+                }
+            }
+        }
+    }
+
+    private fun attemptPasswordLogin() {
         val username = binding.etUsername.text.toString().trim().lowercase()
         val password = binding.etPassword.text.toString()
 
-        // Validate
         if (username.isEmpty() || password.isEmpty()) {
             showError(getString(R.string.error_empty_fields))
+            shakeErrorView()
+            return
+        }
+
+        val usernameScope = AuthVault.usernameLockoutScope(username)
+        val usernameRemaining = try {
+            AuthVault.getRemainingLockoutMs(this, usernameScope)
+        } catch (_: SecureStorageException) {
+            showError(getString(R.string.keystore_unavailable_error))
+            return
+        }
+        if (usernameRemaining > 0L) {
+            showLockoutError(usernameRemaining)
             shakeErrorView()
             return
         }
@@ -232,32 +543,83 @@ class LoginActivity : AppCompatActivity() {
         setLoading(true)
 
         lifecycleScope.launch(Dispatchers.IO) {
-            val user = db.userDao().getUserByUsername(username)
-                ?: if (SessionManager.isLoggedIn(this@LoginActivity)) {
-                    db.userDao().getUserById(SessionManager.getUserId(this@LoginActivity))
-                } else null
+            try {
+                // Strict lookup by exact entered username only — no fallback to prior userId.
+                val user = db.userDao().getUserByUsername(username)
+                if (user == null) {
+                    val lockMs = AuthVault.recordFailedAttempt(this@LoginActivity, usernameScope)
+                    withContext(Dispatchers.Main) {
+                        setLoading(false)
+                        if (lockMs > 0L) showLockoutError(lockMs) else showError(getString(R.string.error_invalid_credentials))
+                        shakeErrorView()
+                    }
+                    return@launch
+                }
 
-            withContext(Dispatchers.Main) {
-                setLoading(false)
+                val profileScope = AuthVault.profileLockoutScope(user.id)
+                val profileRemaining = AuthVault.getRemainingLockoutMs(this@LoginActivity, profileScope)
+                if (profileRemaining > 0L) {
+                    withContext(Dispatchers.Main) {
+                        setLoading(false)
+                        showLockoutError(profileRemaining)
+                        shakeErrorView()
+                    }
+                    return@launch
+                }
 
-                if (user != null && SecurityUtils.verifyPassword(password, user.passwordHash)) {
-                    // Lưu session
-                    SessionManager.saveSession(
-                        context = this@LoginActivity,
-                        userId = user.id,
-                        username = user.username,
-                        displayName = user.displayName,
-                        role = user.role,
-                        avatarColor = user.avatarColor,
-                        avatarPath = user.avatarPath
-                    )
-                    SessionManager.clearBackgroundedAt(this@LoginActivity)
-                    // Áp dụng cài đặt từ settings user
-                    applyUserSettings(user.id)
+                val passwordValid = SecurityUtils.verifyPassword(password, user.passwordHash)
+                if (!passwordValid) {
+                    val profileLockMs = AuthVault.recordFailedAttempt(this@LoginActivity, profileScope)
+                    val userLockMs = AuthVault.recordFailedAttempt(this@LoginActivity, usernameScope)
+                    val effectiveLockMs = maxOf(profileLockMs, userLockMs)
+                    withContext(Dispatchers.Main) {
+                        setLoading(false)
+                        if (effectiveLockMs > 0L) showLockoutError(effectiveLockMs)
+                        else showError(getString(R.string.error_invalid_credentials))
+                        shakeErrorView()
+                    }
+                    return@launch
+                }
+
+                // Upgrade legacy SHA-256 hash to PBKDF2-HMAC-SHA-256 only after verifying password.
+                if (SecurityUtils.needsHashUpgrade(user.passwordHash)) {
+                    db.userDao().updateUser(user.copy(passwordHash = SecurityUtils.hashPassword(password)))
+                }
+
+                AuthVault.resetAttempts(this@LoginActivity, profileScope)
+                AuthVault.resetAttempts(this@LoginActivity, usernameScope)
+
+                val previousUserId = SessionManager.getUserId(this@LoginActivity)
+                if (previousUserId > 0L && previousUserId != user.id) {
+                    SessionManager.clearSession(this@LoginActivity)
+                }
+
+                SessionManager.saveSession(
+                    context = this@LoginActivity,
+                    userId = user.id,
+                    username = user.username,
+                    displayName = user.displayName,
+                    role = user.role,
+                    avatarColor = user.avatarColor,
+                    avatarPath = user.avatarPath
+                )
+
+                applyUserSettings(user.id)
+
+                withContext(Dispatchers.Main) {
+                    setLoading(false)
+                    FinanceWidgetProvider.updateAll(this@LoginActivity)
                     goToMain()
-                } else {
-                    showError(getString(R.string.error_invalid_credentials))
-                    shakeErrorView()
+                }
+            } catch (_: SecureStorageException) {
+                withContext(Dispatchers.Main) {
+                    setLoading(false)
+                    showError(getString(R.string.keystore_unavailable_error))
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    setLoading(false)
+                    showError(getString(R.string.error_generic))
                 }
             }
         }
@@ -278,12 +640,41 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
+    private fun showLockoutError(remainingMs: Long) {
+        val seconds = ceil(remainingMs / 1000.0).toLong().coerceAtLeast(1L)
+        showError(getString(R.string.lockout_wait_seconds, seconds))
+    }
+
+    private fun requestHighRefreshRate() {
+        try {
+            val display = this.display
+            val modes = display?.supportedModes
+            val maxRefreshRateMode = modes?.maxByOrNull { it.refreshRate }
+            if (maxRefreshRateMode != null) {
+                val params = window.attributes
+                params.preferredDisplayModeId = maxRefreshRateMode.modeId
+                window.attributes = params
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun playEntryAnimation() {
+        binding.root.post {
+            binding.root.alpha = 0f
+            ObjectAnimator.ofFloat(binding.root, "alpha", 0f, 1f).apply {
+                duration = 600
+                interpolator = DecelerateInterpolator()
+                start()
+            }
+        }
+    }
+
     private fun showError(msg: String) {
         binding.tvError.text = msg
         binding.tvError.visibility = View.VISIBLE
     }
 
-    /** Shake animation cho error feedback */
     private fun shakeErrorView() {
         ObjectAnimator.ofFloat(binding.tvError, "translationX", 0f, 15f, -15f, 10f, -10f, 5f, -5f, 0f).apply {
             duration = 400
@@ -300,10 +691,26 @@ class LoginActivity : AppCompatActivity() {
     private fun goToMain() {
         SessionManager.clearBackgroundedAt(this)
         val mainIntent = Intent(this, MainActivity::class.java).apply {
-            this@LoginActivity.intent?.extras?.let { putExtras(it) }
+            val target = this@LoginActivity.intent?.getStringExtra("navigate_to")
+            if (target in ALLOWED_NAVIGATION_TARGETS) {
+                putExtra("navigate_to", target)
+                if (target == "article_reader") {
+                    val url = this@LoginActivity.intent?.getStringExtra("article_url")
+                    if (NewsUrlPolicy.isAllowedArticleUrl(url)) {
+                        putExtra("article_url", url)
+                        putExtra("article_title", this@LoginActivity.intent?.getStringExtra("article_title")?.take(200))
+                    }
+                }
+            }
         }
         startActivity(mainIntent)
         overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
         finish()
+    }
+
+    companion object {
+        private val ALLOWED_NAVIGATION_TARGETS = setOf(
+            "article_reader", "news", "bills", "services", "receive_money", "entertainment"
+        )
     }
 }

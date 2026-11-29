@@ -36,10 +36,10 @@ class ManageAccountsFragment : Fragment() {
         }
 
         binding.fabAddAccount.setOnClickListener {
-            AddAccountDialog { name, type, currency, cardNumber, cardExpiry, cardPin, isLinked, walletType ->
+            AddAccountDialog { name, type, currency, cardLast4, isLinked, walletType ->
                 val colors = listOf("#7046D2", "#E9789A", "#659CEB", "#E7A14B", "#42AEB8", "#9B78D4")
                 val color = colors.random()
-                viewModel.addAccount(name, type, currency, color, cardNumber, cardExpiry, cardPin, isLinked, walletType)
+                viewModel.addAccount(name, type, currency, color, cardLast4, isLinked, walletType)
             }.show(parentFragmentManager, "add_account")
         }
 

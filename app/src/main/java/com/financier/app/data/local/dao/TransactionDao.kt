@@ -16,8 +16,14 @@ interface TransactionDao {
     @Delete
     suspend fun deleteTransaction(transaction: TransactionEntity)
 
-    @Query("DELETE FROM transactions WHERE id = :transactionId")
-    suspend fun deleteById(transactionId: Long)
+    @Query("DELETE FROM transactions WHERE id = :transactionId AND user_id = :userId")
+    suspend fun deleteByIdForUser(transactionId: Long, userId: Long): Int
+
+    @Query("SELECT * FROM transactions WHERE id = :transactionId AND user_id = :userId LIMIT 1")
+    suspend fun getTransactionByIdForUser(transactionId: Long, userId: Long): TransactionEntity?
+
+    @Query("SELECT * FROM transactions WHERE user_id = :userId AND account_id = :accountId ORDER BY date_ms DESC")
+    suspend fun getTransactionsForAccountSync(userId: Long, accountId: Long): List<TransactionEntity>
 
     // Lấy tất cả giao dịch của user, sắp xếp theo ngày mới nhất
     @Query("SELECT * FROM transactions WHERE user_id = :userId ORDER BY date_ms DESC")
@@ -30,59 +36,22 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE user_id = :userId AND account_id = :accountId ORDER BY date_ms DESC LIMIT 5")
     fun getRecentTransactionsByAccount(userId: Long, accountId: Long): LiveData<List<TransactionEntity>>
 
-    // Giao dịch theo tháng/năm
-    @Query("""
-        SELECT * FROM transactions 
-        WHERE user_id = :userId 
-        AND strftime('%m', date_ms / 1000, 'unixepoch') = printf('%02d', :month)
-        AND strftime('%Y', date_ms / 1000, 'unixepoch') = :year
-        ORDER BY date_ms DESC
-    """)
-    fun getTransactionsByMonth(userId: Long, month: Int, year: String): LiveData<List<TransactionEntity>>
+    // Giao dịch theo khoảng thời gian nửa mở [fromMs, toMs) theo múi giờ chuẩn hóa
+    @Query("SELECT * FROM transactions WHERE user_id = :userId AND date_ms >= :fromMs AND date_ms < :toMs ORDER BY date_ms DESC")
+    fun getTransactionsInRange(userId: Long, fromMs: Long, toMs: Long): LiveData<List<TransactionEntity>>
 
-    // Tổng thu nhập tháng
-    @Query("""
-        SELECT COALESCE(SUM(amount), 0) FROM transactions 
-        WHERE user_id = :userId 
-        AND type = 'INCOME'
-        AND strftime('%m', date_ms / 1000, 'unixepoch') = printf('%02d', :month)
-        AND strftime('%Y', date_ms / 1000, 'unixepoch') = :year
-    """)
-    suspend fun getTotalIncome(userId: Long, month: Int, year: String): Double
-
-    // Tổng chi tiêu tháng
+    // Chi tiêu theo ngày/khoảng [fromMs, toMs)
     @Query("""
         SELECT COALESCE(SUM(amount), 0) FROM transactions 
         WHERE user_id = :userId 
         AND type = 'EXPENSE'
-        AND strftime('%m', date_ms / 1000, 'unixepoch') = printf('%02d', :month)
-        AND strftime('%Y', date_ms / 1000, 'unixepoch') = :year
-    """)
-    suspend fun getTotalExpense(userId: Long, month: Int, year: String): Double
-
-    // Chi tiêu theo category trong tháng (cho budget)
-    @Query("""
-        SELECT COALESCE(SUM(amount), 0) FROM transactions 
-        WHERE user_id = :userId 
-        AND type = 'EXPENSE'
-        AND category = :category
-        AND strftime('%m', date_ms / 1000, 'unixepoch') = printf('%02d', :month)
-        AND strftime('%Y', date_ms / 1000, 'unixepoch') = :year
-    """)
-    suspend fun getExpenseByCategory(userId: Long, category: String, month: Int, year: String): Double
-
-    // Chi tiêu theo ngày (7 ngày gần nhất, cho chart)
-    @Query("""
-        SELECT COALESCE(SUM(amount), 0) FROM transactions 
-        WHERE user_id = :userId 
-        AND type = 'EXPENSE'
-        AND date_ms >= :fromMs AND date_ms <= :toMs
+        AND date_ms >= :fromMs AND date_ms < :toMs
     """)
     suspend fun getExpenseBetween(userId: Long, fromMs: Long, toMs: Long): Double
 
-    // Giao dịch theo account
-    @Query("SELECT * FROM transactions WHERE account_id = :accountId ORDER BY date_ms DESC")
-    fun getTransactionsByAccount(accountId: Long): LiveData<List<TransactionEntity>>
+    // Giao dịch theo account (ràng buộc chủ sở hữu)
+    @Query("SELECT * FROM transactions WHERE user_id = :userId AND account_id = :accountId ORDER BY date_ms DESC")
+    fun getTransactionsByAccount(userId: Long, accountId: Long): LiveData<List<TransactionEntity>>
 
     // Search theo note hoặc category
     @Query("""
@@ -93,22 +62,22 @@ interface TransactionDao {
     """)
     fun searchTransactions(userId: Long, query: String): LiveData<List<TransactionEntity>>
 
-    // Chi tiêu theo category trong khoảng thời gian (cho Reports PieChart)
+    // Chi tiêu theo category trong khoảng thời gian [fromMs, toMs)
     @Query("""
         SELECT COALESCE(SUM(amount), 0) FROM transactions 
         WHERE user_id = :userId 
         AND type = 'EXPENSE'
         AND category = :category
-        AND date_ms >= :fromMs AND date_ms <= :toMs
+        AND date_ms >= :fromMs AND date_ms < :toMs
     """)
     suspend fun getExpenseBetweenByCategory(userId: Long, fromMs: Long, toMs: Long, category: String): Double
 
-    // Thu nhập trong khoảng thời gian
+    // Thu nhập trong khoảng thời gian [fromMs, toMs)
     @Query("""
         SELECT COALESCE(SUM(amount), 0) FROM transactions 
         WHERE user_id = :userId 
         AND type = 'INCOME'
-        AND date_ms >= :fromMs AND date_ms <= :toMs
+        AND date_ms >= :fromMs AND date_ms < :toMs
     """)
     suspend fun getIncomeBetween(userId: Long, fromMs: Long, toMs: Long): Double
 
@@ -116,7 +85,7 @@ interface TransactionDao {
         SELECT COALESCE(SUM(amount), 0) FROM transactions 
         WHERE user_id = :userId 
         AND type = 'INCOME'
-        AND date_ms >= :fromMs AND date_ms <= :toMs
+        AND date_ms >= :fromMs AND date_ms < :toMs
     """)
     suspend fun getTotalIncomeRange(userId: Long, fromMs: Long, toMs: Long): Double
 
@@ -124,7 +93,7 @@ interface TransactionDao {
         SELECT COALESCE(SUM(amount), 0) FROM transactions 
         WHERE user_id = :userId 
         AND type = 'EXPENSE'
-        AND date_ms >= :fromMs AND date_ms <= :toMs
+        AND date_ms >= :fromMs AND date_ms < :toMs
     """)
     suspend fun getTotalExpenseRange(userId: Long, fromMs: Long, toMs: Long): Double
 
@@ -132,15 +101,15 @@ interface TransactionDao {
         SELECT category, COALESCE(SUM(amount), 0) AS amount FROM transactions 
         WHERE user_id = :userId 
         AND type = 'EXPENSE'
-        AND date_ms >= :fromMs AND date_ms <= :toMs
+        AND date_ms >= :fromMs AND date_ms < :toMs
         GROUP BY category
     """)
     suspend fun getExpenseByCategoryRange(userId: Long, fromMs: Long, toMs: Long): List<CategorySum>
 
-    @Query("SELECT * FROM transactions WHERE user_id = :userId AND date_ms >= :fromMs AND date_ms <= :toMs")
+    @Query("SELECT * FROM transactions WHERE user_id = :userId AND date_ms >= :fromMs AND date_ms < :toMs ORDER BY date_ms DESC")
     suspend fun getTransactionsInRangeSync(userId: Long, fromMs: Long, toMs: Long): List<TransactionEntity>
 
-    @Query("SELECT * FROM transactions WHERE user_id = :userId")
+    @Query("SELECT * FROM transactions WHERE user_id = :userId ORDER BY date_ms DESC")
     suspend fun getAllTransactionsSync(userId: Long): List<TransactionEntity>
 }
 

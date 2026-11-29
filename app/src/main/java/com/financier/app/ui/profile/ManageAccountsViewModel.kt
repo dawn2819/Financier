@@ -2,6 +2,8 @@ package com.financier.app.ui.profile
 
 import android.content.Context
 import androidx.lifecycle.*
+import com.financier.app.common.MoneyValidator
+import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
 import com.financier.app.data.local.entity.FinancialAccountEntity
 import kotlinx.coroutines.Dispatchers
@@ -9,7 +11,8 @@ import kotlinx.coroutines.launch
 
 class ManageAccountsViewModel(context: Context, private val userId: Long) : ViewModel() {
 
-    private val db = AppDatabase.getDatabase(context)
+    private val appContext = context.applicationContext
+    private val db = AppDatabase.getDatabase(appContext)
     private val accountDao = db.financialAccountDao()
 
     val accounts: LiveData<List<FinancialAccountEntity>> = accountDao.getAccountsByUser(userId)
@@ -19,25 +22,29 @@ class ManageAccountsViewModel(context: Context, private val userId: Long) : View
         type: String,
         currency: String,
         colorHex: String,
-        cardNumber: String? = null,
-        cardExpiry: String? = null,
-        cardPin: String? = null,
+        cardLast4: String? = null,
         isLinked: Boolean = false,
         walletType: String? = null
     ) {
+        if (!SessionManager.isSessionUnlocked(appContext) || userId <= 0L) return
+        val normCurrency = MoneyValidator.normalizeCurrency(currency) ?: return
+        val initCheck = MoneyValidator.validateInitialBalance(0.0, normCurrency)
+        if (initCheck !is MoneyValidator.ValidationResult.Valid) return
+        val cleanName = name.trim().take(64)
+        if (cleanName.isEmpty()) return
+
+        val sanitizedLast4 = com.financier.app.common.CardAccountSanitizer.extractLast4Digits(cardLast4)
         viewModelScope.launch(Dispatchers.IO) {
             accountDao.insertAccount(
                 FinancialAccountEntity(
                     userId = userId,
-                    name = name,
+                    name = cleanName,
                     accountType = type,
-                    initialBalance = 0.0,
-                    currency = currency,
+                    initialBalance = initCheck.decimal.toDouble(),
+                    currency = normCurrency,
                     colorHex = colorHex,
                     icon = getIconForType(type),
-                    cardNumber = cardNumber,
-                    cardExpiry = cardExpiry,
-                    cardPin = cardPin,
+                    cardLast4 = sanitizedLast4,
                     isLinked = isLinked,
                     walletType = walletType
                 )
@@ -46,8 +53,9 @@ class ManageAccountsViewModel(context: Context, private val userId: Long) : View
     }
 
     fun deleteAccount(account: FinancialAccountEntity) {
+        if (!SessionManager.isSessionUnlocked(appContext) || account.userId != userId) return
         viewModelScope.launch(Dispatchers.IO) {
-            accountDao.deleteAccount(account)
+            accountDao.deleteAccountByIdForUser(account.id, userId)
         }
     }
 

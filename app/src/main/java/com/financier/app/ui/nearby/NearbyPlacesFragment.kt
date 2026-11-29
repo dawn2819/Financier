@@ -33,10 +33,10 @@ class NearbyPlacesFragment : Fragment() {
     ) { permissions ->
         val fineGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true
         val coarseGranted = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (fineGranted || coarseGranted) {
+        if (coarseGranted || fineGranted) {
             getCurrentLocation()
         } else {
-            fallbackDefaultLocation(getString(R.string.nearby_places_permission_denied))
+            showLocationFailure(R.string.nearby_location_required)
         }
     }
 
@@ -87,10 +87,10 @@ class NearbyPlacesFragment : Fragment() {
         val hasFine = ContextCompat.checkSelfPermission(requireContext(), finePermission) == PackageManager.PERMISSION_GRANTED
         val hasCoarse = ContextCompat.checkSelfPermission(requireContext(), coarsePermission) == PackageManager.PERMISSION_GRANTED
 
-        if (hasFine || hasCoarse) {
+        if (hasCoarse || hasFine) {
             getCurrentLocation()
         } else {
-            locationPermissionLauncher.launch(arrayOf(finePermission, coarsePermission))
+            locationPermissionLauncher.launch(arrayOf(coarsePermission))
         }
     }
 
@@ -98,34 +98,41 @@ class NearbyPlacesFragment : Fragment() {
     private fun getCurrentLocation() {
         val manager = requireContext().getSystemService(LocationManager::class.java)
         if (manager == null) {
-            fallbackDefaultLocation()
+            showLocationFailure(R.string.nearby_gps_unavailable)
             return
         }
 
-        // 1. Try to find the best last known location immediately
+        // 1. Prefer approximate/network last-known location to avoid collecting unnecessary precision
+        val preferredOrder = listOf(
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER,
+            LocationManager.GPS_PROVIDER
+        )
         var bestLocation: Location? = null
         try {
             val enabledProviders = manager.getProviders(true)
-            for (p in enabledProviders) {
-                val loc = manager.getLastKnownLocation(p) ?: continue
-                if (bestLocation == null || (loc.hasAccuracy() && loc.accuracy < (bestLocation?.accuracy ?: Float.MAX_VALUE))) {
+            for (provider in preferredOrder.filter { it in enabledProviders } +
+                enabledProviders.filter { it !in preferredOrder }) {
+                val loc = manager.getLastKnownLocation(provider)
+                if (loc != null) {
                     bestLocation = loc
+                    break
                 }
             }
         } catch (_: SecurityException) {
         }
 
         if (bestLocation != null) {
-            loadPlaces(bestLocation!!)
+            loadPlaces(bestLocation)
             return
         }
 
-        // 2. If no last known location, select an enabled provider
+        // 2. Otherwise query an active provider (prefer approximate Network before GPS)
         val provider = try {
             when {
-                manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
                 manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
                 manager.isProviderEnabled(LocationManager.PASSIVE_PROVIDER) -> LocationManager.PASSIVE_PROVIDER
+                manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
                 else -> manager.getProviders(true).firstOrNull()
             }
         } catch (_: SecurityException) {
@@ -133,7 +140,7 @@ class NearbyPlacesFragment : Fragment() {
         }
 
         if (provider == null) {
-            fallbackDefaultLocation("Vui lòng bật định vị GPS để tìm chính xác hơn quanh bạn")
+            showLocationFailure(R.string.nearby_gps_unavailable)
             return
         }
 
@@ -153,46 +160,47 @@ class NearbyPlacesFragment : Fragment() {
                 }
 
                 if (usableLocation == null) {
-                    fallbackDefaultLocation("Đang hiển thị điểm giao dịch lân cận (Chưa nhận tín hiệu GPS)")
+                    showLocationFailure(R.string.nearby_gps_unavailable)
                 } else {
                     loadPlaces(usableLocation)
                 }
             }
         } catch (_: SecurityException) {
-            fallbackDefaultLocation()
+            showLocationFailure(R.string.nearby_location_required)
         }
     }
 
-    private fun fallbackDefaultLocation(noticeText: String? = null) {
-        val defaultLoc = Location("default").apply {
-            latitude = 21.028511
-            longitude = 105.854167
-        }
-        loadPlaces(defaultLoc, noticeText)
+    private fun showLocationFailure(messageRes: Int) {
+        if (_binding == null) return
+        setLoading(false)
+        placesAdapter.submitList(emptyList())
+        showStatus(messageRes)
     }
 
-    private fun loadPlaces(location: Location, customNotice: String? = null) {
+    private fun loadPlaces(location: Location) {
         setLoading(true, R.string.nearby_places_loading)
 
         viewLifecycleOwner.lifecycleScope.launch {
-            val places = withContext(Dispatchers.IO) {
+            val result = withContext(Dispatchers.IO) {
                 NearbyPlacesRepository.findNearby(location.latitude, location.longitude)
             }
             if (_binding == null) return@launch
 
             setLoading(false)
-            placesAdapter.submitList(places)
-
-            if (places.isEmpty()) {
-                showStatus(R.string.nearby_places_none)
-            } else {
-                val foundText = getString(R.string.nearby_places_found, places.size)
-                binding.tvNearbyStatus.text = if (customNotice != null) {
-                    "$customNotice\n$foundText"
-                } else {
-                    foundText
+            when (result) {
+                is NearbyPlacesRepository.NearbySearchResult.Success -> {
+                    placesAdapter.submitList(result.places)
+                    binding.tvNearbyStatus.text = getString(R.string.nearby_places_found, result.places.size)
+                    binding.tvNearbyStatus.visibility = View.VISIBLE
                 }
-                binding.tvNearbyStatus.visibility = View.VISIBLE
+                NearbyPlacesRepository.NearbySearchResult.Empty -> {
+                    placesAdapter.submitList(emptyList())
+                    showStatus(R.string.nearby_places_none)
+                }
+                NearbyPlacesRepository.NearbySearchResult.ServiceUnavailable -> {
+                    placesAdapter.submitList(emptyList())
+                    showStatus(R.string.nearby_overpass_unavailable)
+                }
             }
         }
     }
@@ -212,6 +220,11 @@ class NearbyPlacesFragment : Fragment() {
     }
 
     private fun openDirections(place: NearbyPlace) {
+        if (!place.latitude.isFinite() || !place.longitude.isFinite() ||
+            place.latitude !in -90.0..90.0 || place.longitude !in -180.0..180.0
+        ) {
+            return
+        }
         AppAudio.playClick(requireContext())
         val navigationUri = Uri.parse(
             "google.navigation:q=${place.latitude},${place.longitude}"

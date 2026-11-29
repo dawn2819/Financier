@@ -46,14 +46,8 @@ data class FinancialAccountEntity(
     @ColumnInfo(name = "is_active")
     val isActive: Boolean = true,
 
-    @ColumnInfo(name = "card_number")
-    val cardNumber: String? = null,
-
-    @ColumnInfo(name = "card_expiry")
-    val cardExpiry: String? = null,
-
-    @ColumnInfo(name = "card_pin")
-    val cardPin: String? = null,
+    @ColumnInfo(name = "card_last4")
+    val cardLast4: String? = null,
 
     @ColumnInfo(name = "is_linked")
     val isLinked: Boolean = false,

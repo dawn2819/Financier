@@ -16,11 +16,12 @@ import androidx.navigation.fragment.findNavController
 import com.financier.app.R
 import com.financier.app.common.AppAudio
 import com.financier.app.common.CurrencyFormatter
+import com.financier.app.common.MoneyValidator
 import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
 import com.financier.app.data.local.entity.FinancialAccountEntity
 import com.financier.app.data.local.entity.InvoiceEntity
-import com.financier.app.data.local.entity.TransactionEntity
+import com.financier.app.data.repository.LedgerRepository
 import com.financier.app.databinding.FragmentBillsHubBinding
 import com.financier.app.widget.FinanceWidgetProvider
 import com.google.android.material.button.MaterialButton
@@ -114,25 +115,24 @@ class BillsHubFragment : Fragment() {
                 binding.etBillCode.requestFocus()
                 return@setOnClickListener
             }
-            lookupAndPayBill(code)
+            lookupAndPayBill(code, allowGenericFallback = false)
         }
     }
 
     private fun loadBills() {
-        val username = SessionManager.getUsername(requireContext()).ifEmpty { "dawn" }
+        val ctx = requireContext()
+        val userId = SessionManager.getUserId(ctx)
+        val username = SessionManager.getUsername(ctx).trim()
+        if (!SessionManager.isSessionUnlocked(ctx) || userId <= 0L || username.isEmpty()) {
+            renderBills(emptyList(), emptyList())
+            return
+        }
         lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(requireContext())
-            val allInvoices = try {
-                db.invoiceDao().getAllInvoicesSync()
+            val db = AppDatabase.getDatabase(ctx)
+            val userInvoices = try {
+                db.invoiceDao().getVisibleInvoicesForUserSync(username, userId)
             } catch (_: Exception) {
                 emptyList()
-            }
-
-            // Filter for current user or public bills
-            val userInvoices = allInvoices.filter {
-                it.targetUsername.equals("ALL", ignoreCase = true) ||
-                it.targetUsername.equals(username, ignoreCase = true) ||
-                it.creatorUsername.equals(username, ignoreCase = true)
             }
 
             val unpaid = userInvoices.filter { it.status == "UNPAID" }
@@ -245,7 +245,7 @@ class BillsHubFragment : Fragment() {
             .setView(input)
             .setPositiveButton("Tiếp tục") { _, _ ->
                 val code = input.text.toString().trim().ifEmpty { defaultCode }
-                lookupAndPayBill(code, serviceName, category, suggestedAmount)
+                lookupAndPayBill(code, serviceName, category, suggestedAmount, allowGenericFallback = true)
             }
             .setNegativeButton("Hủy", null)
             .show()
@@ -255,17 +255,25 @@ class BillsHubFragment : Fragment() {
         code: String,
         fallbackTitle: String = "Thanh toán hóa đơn",
         fallbackCategory: String = "bills",
-        fallbackAmount: Double = 450000.0
+        fallbackAmount: Double = 450000.0,
+        allowGenericFallback: Boolean = false
     ) {
+        val ctx = requireContext()
+        val username = SessionManager.getUsername(ctx).trim()
+        if (!SessionManager.isSessionUnlocked(ctx) || username.isEmpty()) {
+            Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+            return
+        }
         lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(requireContext())
-            val invoice = db.invoiceDao().getInvoiceByCode(code)
+            val db = AppDatabase.getDatabase(ctx)
+            val invoice = db.invoiceDao().getPayableInvoiceByCode(code, username)
+            val blockedForeignInvoice = invoice == null && db.invoiceDao().invoiceCodeExists(code)
 
             withContext(Dispatchers.Main) {
                 if (!isAdded) return@withContext
                 if (invoice != null) {
                     if (invoice.status == "PAID") {
-                        AlertDialog.Builder(requireContext())
+                        AlertDialog.Builder(ctx)
                             .setTitle("ℹ️ Hóa đơn đã đóng")
                             .setMessage("Hóa đơn [${invoice.billCode}] '${invoice.title}' đã được thanh toán hoàn tất trước đó.")
                             .setPositiveButton("Đóng", null)
@@ -273,8 +281,9 @@ class BillsHubFragment : Fragment() {
                         return@withContext
                     }
                     confirmAndPayDirect(invoice.title, invoice.category, invoice.billCode, invoice.amount, invoice)
+                } else if (!allowGenericFallback || blockedForeignInvoice) {
+                    Toast.makeText(ctx, R.string.bills_access_denied, Toast.LENGTH_LONG).show()
                 } else {
-                    // Not in database, allow paying as generic bill
                     confirmAndPayDirect(fallbackTitle, fallbackCategory, code, fallbackAmount, null)
                 }
             }
@@ -288,31 +297,41 @@ class BillsHubFragment : Fragment() {
         amount: Double,
         invoice: InvoiceEntity?
     ) {
-        val userId = SessionManager.getUserId(requireContext())
+        val ctx = requireContext()
+        val userId = SessionManager.getUserId(ctx)
+        if (!SessionManager.isSessionUnlocked(ctx) || userId <= 0L) {
+            Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val check = MoneyValidator.validatePositiveAmount(amount, "VND")
+        if (check !is MoneyValidator.ValidationResult.Valid) {
+            Toast.makeText(ctx, getString(R.string.error_invalid_amount, "VND"), Toast.LENGTH_LONG).show()
+            return
+        }
         lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(requireContext())
+            val db = AppDatabase.getDatabase(ctx)
             val accounts = db.financialAccountDao().getAccountsByUserSync(userId)
-            val primaryAccount = accounts.firstOrNull()
+            val vndAccount = accounts.firstOrNull { it.currency.equals("VND", ignoreCase = true) }
 
             withContext(Dispatchers.Main) {
                 if (!isAdded) return@withContext
-                if (primaryAccount == null) {
-                    Toast.makeText(requireContext(), "Vui lòng tạo tài khoản nguồn trước khi thanh toán", Toast.LENGTH_SHORT).show()
+                if (vndAccount == null) {
+                    Toast.makeText(ctx, R.string.bills_vnd_account_required, Toast.LENGTH_LONG).show()
                     return@withContext
                 }
 
                 val creatorStr = if (invoice != null) "\nĐơn vị phát hành: @${invoice.creatorUsername}" else ""
-                AlertDialog.Builder(requireContext())
+                AlertDialog.Builder(ctx)
                     .setTitle("Xác nhận thanh toán")
                     .setMessage(
                         "Dịch vụ: $title\n" +
                         "Mã hóa đơn: $code$creatorStr\n" +
-                        "Số tiền cước: ${CurrencyFormatter.format(amount, primaryAccount.currency)}\n" +
-                        "Tài khoản trích: ${primaryAccount.name}\n" +
+                        "Số tiền cước: ${CurrencyFormatter.format(amount, vndAccount.currency)}\n" +
+                        "Tài khoản trích: ${vndAccount.name}\n" +
                         "Phí dịch vụ: Miễn phí (0 ₫)"
                     )
                     .setPositiveButton("Thanh toán ngay") { _, _ ->
-                        executeBillPayment(primaryAccount, title, category, code, amount, invoice)
+                        executeBillPayment(vndAccount, title, category, code, amount, invoice)
                     }
                     .setNegativeButton("Hủy", null)
                     .show()
@@ -328,66 +347,63 @@ class BillsHubFragment : Fragment() {
         amount: Double,
         invoice: InvoiceEntity?
     ) {
-        val userId = SessionManager.getUserId(requireContext())
-        val username = SessionManager.getUsername(requireContext())
+        val ctx = requireContext()
+        val userId = SessionManager.getUserId(ctx)
+        val username = SessionManager.getUsername(ctx).trim()
+        if (!SessionManager.isSessionUnlocked(ctx) || userId <= 0L || username.isEmpty()) {
+            Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+            return
+        }
 
         lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(requireContext())
-            val timestamp = System.currentTimeMillis()
-
-            // 1. Ghi chi phí cho user thanh toán
-            db.transactionDao().insertTransaction(
-                TransactionEntity(
-                    userId = userId,
-                    accountId = account.id,
-                    amount = amount,
-                    type = "EXPENSE",
-                    category = category,
-                    note = "Thanh toán $title ($code)",
-                    dateMs = timestamp
-                )
-            )
-
-            // 2. Cập nhật trạng thái hóa đơn doanh nghiệp thành PAID
-            if (invoice != null) {
-                db.invoiceDao().updateInvoice(
-                    invoice.copy(
-                        status = "PAID",
-                        paidAtMs = timestamp,
-                        paidByUserId = userId
-                    )
-                )
-
-                // 3. Nếu doanh nghiệp tạo hóa đơn là user khác (vd @dawn), ghi nhận thu nhập cho doanh nghiệp
-                if (invoice.creatorId != userId) {
-                    val creatorAccounts = db.financialAccountDao().getAccountsByUserSync(invoice.creatorId)
-                    if (creatorAccounts.isNotEmpty()) {
-                        db.transactionDao().insertTransaction(
-                            TransactionEntity(
-                                userId = invoice.creatorId,
-                                accountId = creatorAccounts.first().id,
-                                amount = amount,
-                                type = "INCOME",
-                                category = "income",
-                                note = "Thu cước hóa đơn $code từ @$username",
-                                dateMs = timestamp
-                            )
-                        )
-                    }
+            val db = AppDatabase.getDatabase(ctx)
+            if (!SessionManager.isSessionUnlocked(ctx) || SessionManager.getUserId(ctx) != userId) {
+                withContext(Dispatchers.Main) {
+                    if (isAdded) Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
                 }
+                return@launch
             }
+            val result = LedgerRepository.executeBillPayment(
+                db = db,
+                payerUserId = userId,
+                payerUsername = username,
+                preferredAccountId = account.id,
+                title = title,
+                category = category,
+                code = code,
+                amount = amount,
+                invoice = invoice,
+                appContext = ctx
+            )
 
             withContext(Dispatchers.Main) {
                 if (!isAdded) return@withContext
-                AppAudio.playClick(requireContext())
-                FinanceWidgetProvider.updateAll(requireContext())
-                loadBills()
+                when (result) {
+                    is LedgerRepository.BillPayResult.Success -> {
+                        AppAudio.playClick(ctx)
+                        FinanceWidgetProvider.updateAll(ctx)
+                        loadBills()
 
-                AlertDialog.Builder(requireContext())
-                    .setTitle("🎉 Thanh toán thành công!")
-                    .setMessage("Đã thanh toán hóa đơn $title với số tiền ${CurrencyFormatter.format(amount, account.currency)}.")
-                    .setPositiveButton("Hoàn tất", null)
-                    .show()
+                        AlertDialog.Builder(ctx)
+                            .setTitle("🎉 Thanh toán thành công!")
+                            .setMessage("Đã thanh toán hóa đơn $title với số tiền ${CurrencyFormatter.format(result.paidAmount, result.account.currency)}.")
+                            .setPositiveButton("Hoàn tất", null)
+                            .show()
+                    }
+                    LedgerRepository.BillPayResult.InvalidAmount -> {
+                        Toast.makeText(ctx, getString(R.string.error_invalid_amount, "VND"), Toast.LENGTH_LONG).show()
+                    }
+                    LedgerRepository.BillPayResult.VndAccountRequired -> {
+                        Toast.makeText(ctx, R.string.bills_vnd_account_required, Toast.LENGTH_LONG).show()
+                    }
+                    is LedgerRepository.BillPayResult.InsufficientFunds -> {
+                        Toast.makeText(ctx, R.string.p2p_insufficient_funds, Toast.LENGTH_LONG).show()
+                    }
+                    LedgerRepository.BillPayResult.AccessDeniedOrAlreadyPaid -> {
+                        Toast.makeText(ctx, R.string.bills_access_denied, Toast.LENGTH_LONG).show()
+                        loadBills()
+                    }
+                }
             }
         }
     }

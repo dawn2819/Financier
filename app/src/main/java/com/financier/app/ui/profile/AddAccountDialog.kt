@@ -1,11 +1,14 @@
 package com.financier.app.ui.profile
 
+import android.app.Dialog
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import androidx.core.widget.doAfterTextChanged
+import com.financier.app.common.CardAccountSanitizer
+import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.databinding.DialogAddAccountBinding
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -15,9 +18,7 @@ class AddAccountDialog(
         name: String,
         type: String,
         currency: String,
-        cardNumber: String?,
-        cardExpiry: String?,
-        cardPin: String?,
+        cardLast4: String?,
         isLinked: Boolean,
         walletType: String?
     ) -> Unit
@@ -31,6 +32,9 @@ class AddAccountDialog(
     private val currencies = listOf("VND", "USD")
     private val bankNames = listOf("Vietcombank", "Techcombank", "BIDV", "Vietinbank", "Agribank", "MB Bank")
     private val walletNames = listOf("MoMo", "ZaloPay", "ShopeePay", "Viettel Money")
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
+        ScreenSecurityHelper.secure(super.onCreateDialog(savedInstanceState))
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = DialogAddAccountBinding.inflate(inflater, container, false)
@@ -72,6 +76,9 @@ class AddAccountDialog(
             showFieldsForType(key)
         }
 
+        binding.etCardName.doAfterTextChanged { binding.tilCardName.error = null }
+        binding.etCardLast4.doAfterTextChanged { binding.tilCardLast4.error = null }
+
         binding.btnSaveAccount.setOnClickListener {
             val selectedTypeString = binding.dropdownType.text.toString()
             val selectedTypeIndex = typeNames.indexOf(selectedTypeString)
@@ -89,7 +96,7 @@ class AddAccountDialog(
                         binding.tilCashName.error = "Nhập tên tài khoản"
                         return@setOnClickListener
                     }
-                    onSave(name, key, currency, null, null, null, false, null)
+                    onSave(name, key, currency, null, false, null)
                     dismiss()
                 }
                 "BANK" -> {
@@ -100,7 +107,7 @@ class AddAccountDialog(
                             .setTitle("Liên kết tài khoản ngân hàng")
                             .setMessage("Bạn có đồng ý cho phép ứng dụng liên kết và đồng bộ giao dịch từ tài khoản ngân hàng $selectedBank không? (Chỉ demo, cam kết bảo mật)")
                             .setPositiveButton("Đồng ý") { _, _ ->
-                                onSave("$selectedBank Bank", key, "VND", null, null, null, true, null)
+                                onSave("$selectedBank Bank", key, "VND", null, true, null)
                                 dismiss()
                             }
                             .setNegativeButton("Hủy") { _, _ ->
@@ -113,11 +120,11 @@ class AddAccountDialog(
                             .setTitle("Hỏi liên kết ngân hàng")
                             .setMessage("Tài khoản ngân hàng $selectedBank sẽ được thêm. Bạn có muốn liên kết tài khoản để đồng bộ tự động không?")
                             .setPositiveButton("Có, liên kết") { _, _ ->
-                                onSave("$selectedBank Bank", key, "VND", null, null, null, true, null)
+                                onSave("$selectedBank Bank", key, "VND", null, true, null)
                                 dismiss()
                             }
                             .setNegativeButton("Không, chỉ thêm thường") { _, _ ->
-                                onSave("$selectedBank Bank", key, "VND", null, null, null, false, null)
+                                onSave("$selectedBank Bank", key, "VND", null, false, null)
                                 dismiss()
                             }
                             .show()
@@ -125,35 +132,25 @@ class AddAccountDialog(
                 }
                 "CREDIT_CARD" -> {
                     val name = binding.etCardName.text.toString().trim()
-                    val number = binding.etCardNumber.text.toString().trim()
-                    val expiry = binding.etCardExpiry.text.toString().trim()
-                    val pin = binding.etCardPin.text.toString().trim()
+                    val last4 = binding.etCardLast4.text?.toString()?.trim().orEmpty()
                     val currency = binding.dropdownCardCurrency.text.toString()
 
                     if (name.isEmpty()) {
                         binding.tilCardName.error = "Nhập tên thẻ"
                         return@setOnClickListener
                     }
-                    if (number.isEmpty()) {
-                        binding.tilCardNumber.error = "Nhập số thẻ"
-                        return@setOnClickListener
-                    }
-                    if (expiry.isEmpty()) {
-                        binding.tilCardExpiry.error = "Nhập ngày hết hạn"
-                        return@setOnClickListener
-                    }
-                    if (pin.isEmpty()) {
-                        binding.tilCardPin.error = "Nhập mã PIN"
+                    if (!CardAccountSanitizer.isValidOptionalLast4(last4)) {
+                        binding.tilCardLast4.error = "Chỉ nhập tối đa 4 số cuối (để trống nếu không dùng)"
                         return@setOnClickListener
                     }
 
-                    onSave(name, key, currency, number, expiry, pin, false, null)
+                    onSave(name, key, currency, last4.ifEmpty { null }, false, null)
                     dismiss()
                 }
                 "E_WALLET" -> {
                     val selectedWallet = binding.dropdownWalletSelect.text.toString()
                     val currency = binding.dropdownWalletCurrency.text.toString()
-                    onSave("$selectedWallet Wallet", key, currency, null, null, null, false, selectedWallet)
+                    onSave("$selectedWallet Wallet", key, currency, null, false, selectedWallet)
                     dismiss()
                 }
             }

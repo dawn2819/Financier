@@ -101,7 +101,7 @@
 
     <!-- Reports -->
     <string name="reports_title">Báo Cáo</string>
-    <string name="filter_week">Tuần</string>
+    <string name="filter_week">7 ngày gần nhất</string>
     <string name="filter_month">Tháng</string>
     <string name="filter_year">Năm</string>
     <string name="ai_insights">Nhận Xét AI</string>
@@ -318,4 +318,202 @@
     <string name="finance_widget_bills_label">Hóa đơn sắp tới</string>
     <string name="finance_widget_news_label">Tin tài chính 8h sáng</string>
     <string name="finance_widget_no_bills">Không có hóa đơn đến hạn</string>
+
+    <!-- P1 Security & Lock -->
+    <string name="app_pin_title">PIN mở lại ứng dụng</string>
+    <string name="app_pin_status_on">Đã bật</string>
+    <string name="app_pin_status_off">Chưa thiết lập</string>
+    <string name="lock_now_label">Khóa ứng dụng ngay</string>
+    <string name="unlock_with_pin_hint">PIN ứng dụng (từ 6 chữ số)</string>
+    <string name="unlock_with_pin_prompt">Nhập PIN ứng dụng để mở khóa @%1$s</string>
+    <string name="unlock_use_password">Dùng mật khẩu</string>
+    <string name="unlock_use_pin">Dùng PIN ứng dụng</string>
+    <string name="unlock_switch_account">Đổi tài khoản</string>
+    <string name="unlock_button">Mở Khóa</string>
+    <string name="biometric_retry_button">Mở khóa bằng sinh trắc học</string>
+    <string name="biometric_strong_unavailable">Thiết bị chưa hỗ trợ hoặc chưa cài đặt sinh trắc học mạnh (Class 3).</string>
+    <string name="biometric_invalidated_notice">Khóa sinh trắc học đã mất hiệu lực do thay đổi dữ liệu thiết bị. Vui lòng dùng PIN hoặc mật khẩu.</string>
+    <string name="biometric_enable_confirm_title">Bật sinh trắc học mạnh</string>
+    <string name="biometric_enable_confirm_message">Mọi sinh trắc học đã đăng ký trên thiết bị đều có thể mở hồ sơ này và xác nhận chuyển tiền P2P. Vui lòng xác minh mật khẩu hồ sơ trước.</string>
+    <string name="lockout_wait_seconds">Nhập sai quá nhiều lần. Vui lòng thử lại sau %1$d giây.</string>
+    <string name="password_min_length_error">Mật khẩu phải có ít nhất 8 ký tự</string>
+    <string name="keystore_unavailable_error">Kho bảo mật Keystore gặp lỗi. Dữ liệu tài chính vẫn được khóa an toàn.</string>
+    <string name="widget_locked_message">Đã khóa phiên · Mở Financier để xem</string>
+    <string name="app_pin_manage_title">Quản lý PIN mở ứng dụng</string>
+    <string name="app_pin_set_action">Đặt PIN ứng dụng</string>
+    <string name="app_pin_change_action">Đổi PIN ứng dụng</string>
+    <string name="app_pin_remove_action">Tắt &amp; xóa PIN ứng dụng</string>
+    <string name="app_pin_verify_password_msg">Nhập mật khẩu tài khoản để xác minh trước khi cài đặt hoặc gỡ PIN ứng dụng.</string>
+    <string name="app_pin_enter_new_hint">Nhập PIN mới (từ 6 chữ số)</string>
+    <string name="app_pin_confirm_new_hint">Nhập lại PIN mới</string>
+    <string name="app_pin_format_error">PIN phải gồm ít nhất 6 chữ số (chỉ từ 0-9).</string>
+    <string name="app_pin_mismatch_error">PIN xác nhận không khớp.</string>
+    <string name="app_pin_saved_notice">Đã lưu PIN mở lại ứng dụng an toàn.</string>
+    <string name="app_pin_removed_notice">Đã tắt và xóa PIN mở ứng dụng.</string>
+    <string name="biometric_enabled_notice">Đã bật xác thực sinh trắc học mạnh cho hồ sơ này.</string>
+    <string name="biometric_disabled_notice">Đã tắt xác thực sinh trắc học cho hồ sơ này.</string>
+    <string name="p2p_use_password">Dùng mật khẩu tài khoản</string>
+    <string name="p2p_session_locked_error">Phiên đã khóa. Vui lòng mở khóa ứng dụng trước khi chuyển tiền.</string>
+    <string name="ai_key_masked_status">Đã cấu hình Gemini API Key cá nhân (%1$s). Nhập key mới bên dưới để thay thế hoặc chọn Dùng On-Device để xóa key.</string>
+    <string name="ai_key_new_hint">Nhập Gemini API Key mới (AIzaSy...)</string>
+    <string name="bills_access_denied">Hóa đơn không tồn tại hoặc không thuộc quyền thanh toán của hồ sơ này.</string>
+    <string name="news_url_blocked">Đã chặn mở liên kết ngoài danh sách nguồn tin tài chính được phép.</string>
+    <string name="nearby_location_required">Cần cấp quyền vị trí (hỗ trợ vị trí tương đối) để tìm ATM và chi nhánh ngân hàng thực tế quanh bạn.</string>
+    <string name="nearby_gps_unavailable">Chưa nhận được tọa độ từ thiết bị. Vui lòng bật Dịch vụ vị trí và thử lại.</string>
+    <string name="nearby_overpass_unavailable">Dịch vụ bản đồ ATM/ngân hàng đang tạm gián đoạn. Vui lòng thử lại sau.</string>
+
+    <!-- P2 DB Key, Ledger Integrity & SMS -->
+    <string name="db_recovery_required_error">Không thể mở khóa cơ sở dữ liệu đã mã hóa. Dữ liệu gốc vẫn được giữ nguyên; vui lòng khôi phục từ bản sao lưu.</string>
+    <string name="error_invalid_amount">Số tiền không hợp lệ: phải là số dương hữu hạn, nằm trong giới hạn và đúng chữ số thập phân (%1$s).</string>
+    <string name="p2p_currency_mismatch">Người nhận chưa có ví đang hoạt động bằng %1$s. Hiện chỉ hỗ trợ chuyển tiền P2P cùng đơn vị tiền tệ.</string>
+    <string name="bills_vnd_account_required">Cần có ít nhất một tài khoản VND đang hoạt động để thanh toán hóa đơn này.</string>
+    <string name="sms_skipped_summary">Đã nhập %1$d giao dịch SMS; bỏ qua %2$d tin nhắn chưa liên kết hoặc trùng nhiều tài khoản cùng ngân hàng.</string>
+    <string name="lucky_wheel_daily_limit">Bạn đã dùng hết %1$d lượt quay mô phỏng hôm nay. Hãy quay lại vào ngày mai!</string>
+    <string name="simulated_points_badge">Điểm thưởng mô phỏng: %1$d điểm (không cộng vào số dư thật)</string>
+
+    <!-- P3 Categories, Calendar, Budget Alerts & Encrypted Backup/Restore -->
+    <string name="update">Cập nhật</string>
+    <string name="continue_action">Tiếp tục</string>
+    <string name="cat_transfer">Chuyển khoản</string>
+    <string name="cat_transfer_in">Nhận chuyển khoản</string>
+    <string name="cat_general_income">Thu nhập chung</string>
+
+    <string name="budget_alert_channel_name">Cảnh báo hạn mức ngân sách</string>
+    <string name="budget_alert_limit_title">Ngân sách chạm/vượt 100%%: %1$s</string>
+    <string name="budget_alert_early_title">Cảnh báo sớm 80%%: %1$s</string>
+    <string name="budget_alert_over_body">Đã chi %1$s / hạn mức %2$s (vượt %3$s).</string>
+    <string name="budget_alert_reached_body">Đã đạt 100%% hạn mức tháng (%1$s / %2$s).</string>
+    <string name="budget_alert_early_body">Đã chạm ngưỡng cảnh báo 80%% (%1$s / %2$s).</string>
+    <string name="budget_over_by_alert">Vượt hạn mức · Vượt %1$s</string>
+    <string name="budget_status_limit_reached">Đã chạm 100%% hạn mức tháng</string>
+    <string name="budget_status_early_warning">Cảnh báo (&gt;=80%%) · Còn %1$s</string>
+    <string name="budget_select_category_error">Vui lòng chọn danh mục</string>
+
+    <string name="pdf_export_success">Đã xuất báo cáo PDF thành công</string>
+    <string name="pdf_export_failed">Xuất PDF thất bại: %1$s</string>
+    <string name="report_export_confirm_message">Kỳ báo cáo: %1$s\nTiền tệ: %2$s\n\nLưu ý: Tệp PDF/CSV xuất ra không mã hóa và có thể mở bằng ứng dụng khác tại vị trí bạn chọn.</string>
+    <string name="reports_six_month_fixed_hint">Kỳ cố định 6 tháng lịch gần nhất</string>
+
+    <string name="manage_categories_title">Quản lý danh mục</string>
+    <string name="manage_categories_action">Quản lý</string>
+    <string name="category_add_button">+ Thêm</string>
+    <string name="category_add_dialog_title">Tạo danh mục mới</string>
+    <string name="category_rename_action">Đổi tên</string>
+    <string name="category_archive_action">Lưu trữ</string>
+    <string name="category_restore_action">Khôi phục</string>
+    <string name="category_archived_tag">Đã lưu trữ</string>
+    <string name="category_default_tag">Danh mục mặc định</string>
+    <string name="category_custom_tag">Danh mục tùy chỉnh</string>
+    <string name="category_name_hint">Tên hiển thị danh mục</string>
+    <string name="category_name_required">Tên danh mục không được để trống.</string>
+    <string name="category_duplicate_error">Đã tồn tại danh mục trùng tên này.</string>
+
+    <string name="source_account_label">Tài khoản nguồn</string>
+    <string name="no_accounts_available">Chưa có tài khoản hoạt động.</string>
+    <string name="transaction_version_conflict">Giao dịch vừa thay đổi ở nơi khác. Vui lòng tải lại trước khi lưu.</string>
+    <string name="transaction_immutable_error">Không thể sửa trực tiếp số tiền giao dịch SMS ngân hàng hoặc chuyển tiền P2P.</string>
+    <string name="reverse_p2p_title">Tạo bút toán đảo chuyển tiền P2P?</string>
+    <string name="reverse_p2p_message">Thao tác này sẽ ghi bút toán hoàn tiền/thu hồi tương ứng cho cả người gửi và người nhận.</string>
+    <string name="reverse_p2p_success">Đã đảo giao dịch chuyển tiền (%1$s).</string>
+    <string name="reverse_p2p_denied">Không thể đảo giao dịch: đã đảo trước đó hoặc chỉ người gửi mới được thực hiện.</string>
+
+    <string name="calendar_show_action">Lịch</string>
+    <string name="calendar_hide_action">Ẩn lịch</string>
+    <string name="calendar_clear_day">Cả kỳ</string>
+    <string name="filter_selected_day">Theo ngày chọn</string>
+    <string name="filter_all_categories">Tất cả danh mục</string>
+    <string name="filter_select_category">Lọc theo danh mục</string>
+
+    <string name="backup_export_row">Sao lưu hồ sơ mã hóa (.fnbak)</string>
+    <string name="backup_restore_row">Khôi phục từ bản sao (.fnbak)</string>
+    <string name="backup_export_title">Xuất bản sao hồ sơ mã hóa</string>
+    <string name="backup_restore_title">Khôi phục hồ sơ từ bản sao</string>
+    <string name="backup_auth_required_msg">Xác minh mật khẩu tài khoản trước khi thực hiện sao lưu hoặc khôi phục.</string>
+    <string name="backup_recovery_pass_hint">Mật khẩu phục hồi (từ %1$d ký tự)</string>
+    <string name="backup_recovery_pass_confirm_hint">Nhập lại mật khẩu phục hồi</string>
+    <string name="backup_export_password_warning">Đặt mật khẩu phục hồi mạnh và độc lập để mã hóa tệp sao lưu. Nếu quên, không thể giải mã lại dữ liệu.</string>
+    <string name="backup_recovery_pass_short">Mật khẩu phục hồi phải có ít nhất %1$d ký tự.</string>
+    <string name="backup_recovery_pass_mismatch">Mật khẩu xác nhận không khớp.</string>
+    <string name="backup_export_success">Đã lưu bản sao mã hóa (%1$d giao dịch, %2$d tài khoản).</string>
+    <string name="backup_export_failed">Xuất bản sao thất bại: %1$s</string>
+    <string name="backup_restore_enter_pass_hint">Nhập mật khẩu phục hồi bản sao</string>
+    <string name="backup_restore_enter_pass_msg">Nhập mật khẩu phục hồi đã dùng khi tạo tệp sao lưu này.</string>
+    <string name="backup_restore_verify_failed">Xác minh thất bại: %1$s</string>
+    <string name="backup_restore_preview_title">Xem trước bản sao &amp; Khởi tạo hồ sơ</string>
+    <string name="backup_restore_preview_msg">Hồ sơ: %1$s (@%2$s)\nXuất lúc: %3$s\nTài khoản: %4$d · Danh mục: %5$d\nGiao dịch: %6$d · Ngân sách: %7$d\nTổng ròng theo đồng tiền:\n%8$s\n\nNhập tên đăng nhập đích và đặt mật khẩu mới cho máy này:</string>
+    <string name="backup_restore_new_pw_hint">Mật khẩu đăng nhập mới (8+ ký tự)</string>
+    <string name="backup_restore_confirm_pw_hint">Xác nhận mật khẩu mới</string>
+    <string name="backup_restore_confirm_action">Khôi phục hồ sơ</string>
+    <string name="backup_restore_done_title">Đã khôi phục hồ sơ</string>
+    <string name="backup_restore_done_msg">Đã khôi phục @%1$s (%2$d tài khoản, %3$d giao dịch) an toàn. Hãy đăng nhập bằng mật khẩu mới.</string>
+    <string name="login_restore_from_backup">Khôi phục từ bản sao mã hóa</string>
+
+    <!-- P4 Secure AI Assistant & Action Drafts -->
+    <string name="ai_mode_on_device_label">🧠 Trợ lý On-Device (Ngoại tuyến)</string>
+    <string name="ai_mode_cloud_label">⚡ Gemini Cloud · %1$s</string>
+    <string name="ai_mode_chip_local">Local</string>
+    <string name="ai_mode_chip_cloud">Cloud</string>
+    <string name="ai_settings_content_desc">Cài đặt AI &amp; Bảo mật Gemini</string>
+    <string name="ai_initial_greeting">Xin chào! Tôi là Financier AI.\n• Chế độ On-Device phân tích số dư, thu chi và hóa đơn hoàn toàn ngoại tuyến.\n• Bật Cloud (Google Gemini) khi bạn cần hỏi đáp mở rộng bằng API Key cá nhân.\n• Bạn cũng có thể mô tả giao dịch thu/chi hoặc chỉnh hạn mức ngân sách để xem bản nháp xác nhận.</string>
+    <string name="ai_generic_retry_error">Không thể xử lý yêu cầu an toàn lúc này. Vui lòng thử lại hoặc chuyển sang On-Device.</string>
+    <string name="ai_switched_to_local_toast">Đã chuyển sang Trợ lý On-Device. Không gửi dữ liệu ra ngoài.</string>
+    <string name="ai_switched_to_cloud_toast">Đã bật chế độ Gemini Cloud (bắt đầu cuộc trò chuyện mới độc lập).</string>
+    <string name="ai_cloud_consent_title">Bật Google Gemini Cloud AI?</string>
+    <string name="ai_cloud_consent_msg">Khi bật chế độ Cloud, câu hỏi hiện tại và (nếu bạn cho phép) bản tóm tắt tổng hợp về số dư, tổng thu/chi tháng và tỷ trọng nhóm chi tiêu sẽ được gửi tới Google Gemini API bằng API Key cá nhân của bạn.\n\nKhông bao giờ gửi: PIN ứng dụng, mật khẩu, API Key, nội dung SMS ngân hàng gốc, số thẻ/số tài khoản đầy đủ hay ghi chú riêng tư.\n\nChuyển sang Cloud sẽ mở phiên chat mới, không đính kèm lịch sử On-Device trước đó.</string>
+    <string name="ai_cloud_consent_accept">Đồng ý &amp; Bật Cloud</string>
+    <string name="ai_cloud_consent_stay_local">Giữ On-Device</string>
+    <string name="ai_cloud_consent_need_key">Vui lòng nhập Gemini API Key cá nhân trước khi bật chế độ Cloud.</string>
+    <string name="ai_settings_dialog_title">Cài đặt AI &amp; Bảo mật Gemini</string>
+    <string name="ai_settings_cloud_switch">Dùng Google Gemini Cloud (cần đồng ý &amp; API Key cá nhân)</string>
+    <string name="ai_settings_share_summary_switch">Cho phép gửi tóm tắt tổng hợp số dư &amp; danh mục lên Cloud</string>
+    <string name="ai_settings_on_device_desc">Trợ lý On-Device hoạt động ngoại tuyến và gửi 0 yêu cầu mạng kể cả khi đã lưu API Key. Key cá nhân được mã hóa riêng cho từng hồ sơ.</string>
+    <string name="ai_settings_key_header">Gemini API Key cá nhân (chỉ gửi qua header x-goog-api-key)</string>
+    <string name="ai_settings_open_studio">Lấy API Key tại Google AI Studio</string>
+    <string name="ai_settings_browser_error">Không thể mở trình duyệt: %1$s</string>
+    <string name="ai_settings_refresh_models">Làm mới danh sách model khả dụng</string>
+    <string name="ai_settings_refreshing_models">Đang kiểm tra model Google Gemini…</string>
+    <string name="ai_settings_model_label">Model Cloud đang chọn: %1$s</string>
+    <string name="ai_settings_model_auto">Tự động (chọn bản Flash mới nhất)</string>
+    <string name="ai_settings_models_loaded">Tìm thấy %1$d model hợp lệ. Đang chọn: %2$s</string>
+    <string name="ai_settings_models_error">Không lấy được danh sách model (%1$s).</string>
+    <string name="ai_settings_models_http_error">Google Gemini từ chối tra cứu model (HTTP %1$d). Hãy kiểm tra API Key hoặc hạn mức.</string>
+    <string name="ai_settings_models_tls_error">Lỗi xác thực chứng thư HTTPS/TLS khi kết nối Google Gemini.</string>
+    <string name="ai_settings_save_btn">Lưu cài đặt</string>
+    <string name="ai_settings_clear_key_btn">Xóa Key &amp; Về Local</string>
+    <string name="ai_settings_saved_cloud_notice">Đã lưu cài đặt. Chế độ Gemini Cloud đang bật.</string>
+    <string name="ai_settings_saved_key_notice">Đã lưu API Key an toàn. Vẫn đang ở On-Device cho tới khi bạn bật Cloud.</string>
+    <string name="ai_settings_saved_local_notice">Đã lưu cài đặt. Đang dùng Trợ lý On-Device.</string>
+    <string name="ai_settings_key_cleared_notice">Đã xóa Gemini API Key và chuyển về On-Device.</string>
+    <string name="ai_settings_invalid_key_error">Định dạng API Key không hợp lệ. Vui lòng dán key hợp lệ từ Google AI Studio.</string>
+    <string name="ai_settings_close_btn">Đóng</string>
+    <string name="ai_draft_confirm_title">Xác nhận thao tác AI đề xuất</string>
+    <string name="ai_draft_action_add_tx">Thêm giao dịch thủ công (%1$s)</string>
+    <string name="ai_draft_action_adjust_budget">Điều chỉnh hạn mức ngân sách</string>
+    <string name="ai_draft_tx_expense">Chi tiêu</string>
+    <string name="ai_draft_tx_income">Thu nhập</string>
+    <string name="ai_draft_details_add_tx">Thao tác: %1$s\nVí / Tài khoản: %2$s\nDanh mục: %3$s\nSố tiền: %4$s\nGhi chú: %5$s\nHiệu lực còn: ~%6$d phút\n\nSổ cái sẽ KHÔNG thay đổi cho tới khi bạn bấm Xác nhận.</string>
+    <string name="ai_draft_details_adjust_budget">Thao tác: %1$s\nDanh mục: %2$s\nKỳ ngân sách: %3$02d/%4$d\nHạn mức hiện tại: %5$s\nHạn mức đề xuất: %6$s\nHiệu lực còn: ~%7$d phút\n\nNgân sách sẽ KHÔNG thay đổi cho tới khi bạn bấm Xác nhận.</string>
+    <string name="ai_draft_confirm_btn">Xác nhận</string>
+    <string name="ai_draft_cancel_btn">Hủy</string>
+    <string name="ai_draft_executed_success">Đã xác nhận và ghi an toàn vào sổ cái mã hóa.</string>
+    <string name="ai_draft_expired_msg">Bản nháp thao tác đã hết hạn (quá 5 phút). Chưa có thay đổi nào được ghi.</string>
+    <string name="ai_draft_conflict_msg">Số dư tài khoản hoặc ngân sách đã thay đổi trước khi bạn xác nhận. Vui lòng kiểm tra lại.</string>
+    <string name="ai_draft_already_used_msg">Bản nháp này đã được xử lý hoặc đã hủy trước đó.</string>
+    <string name="ai_draft_session_invalid_msg">Bản nháp đã bị vô hiệu hóa do phiên làm việc bị khóa hoặc thay đổi.</string>
+    <string name="ai_draft_cancelled_msg">Đã hủy thao tác đề xuất. Không có thay đổi nào được áp dụng.</string>
+    <string name="ai_suggest_switch_local_msg">Cloud AI tạm gián đoạn hoặc bị giới hạn tần suất.</string>
+    <string name="ai_suggest_switch_local_action">Về On-Device</string>
+
+    <!-- P5 Release Hardening, API 33+ Notifications & Device Environment Advisory (S13) -->
+    <string name="device_env_row_title">Kiểm tra môi trường thiết bị</string>
+    <string name="device_env_status_normal">Bình thường</string>
+    <string name="device_env_status_dev">Đang bật Tùy chọn nhà phát triển</string>
+    <string name="device_env_status_root">Có dấu hiệu Root</string>
+    <string name="device_env_dialog_title">Tư vấn an toàn môi trường thiết bị</string>
+    <string name="device_env_value_enabled">Đang bật</string>
+    <string name="device_env_value_disabled">Đang tắt</string>
+    <string name="device_env_value_unknown">Chưa xác định / hệ thống giới hạn</string>
+    <string name="device_env_dialog_body">Tùy chọn nhà phát triển: %1$s\nDấu hiệu root cục bộ: %2$s\n\nLưu ý tư vấn: Kiểm tra cục bộ chỉ mang tính tham khảo, có thể báo nhầm hoặc không đọc được trên một số thiết bị. Bật Tùy chọn nhà phát triển riêng lẻ hoặc trạng thái chưa xác định vẫn cho phép bạn tiếp tục quản lý sổ tài chính bình thường.</string>
+    <string name="device_env_root_toast">Cảnh báo tư vấn: Phát hiện dấu hiệu môi trường có quyền root. Bạn vẫn dùng được sổ bình thường, nhưng hãy thận trọng với ứng dụng lạ.</string>
+    <string name="notifications_permission_denied_notice">Chưa cấp quyền thông báo hệ thống. Trạng thái cảnh báo ngân sách vẫn tiếp tục hiển thị trực tiếp bên trong ứng dụng.</string>
 </resources>

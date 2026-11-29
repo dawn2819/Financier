@@ -111,7 +111,7 @@
                 style="@style/TextAppearance.Financier.ScreenTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Good morning, Dawn"
+                android:text="@string/welcome_back"
                 android:layout_marginBottom="20dp"/>
 
             <!-- ===== BALANCE CARD ===== -->

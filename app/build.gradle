@@ -9,6 +9,32 @@ android {
     namespace 'com.financier.app'
     compileSdk 34
 
+    def localProperties = new Properties()
+    def localPropertiesFile = rootProject.file('local.properties')
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.withReader('UTF-8') { reader ->
+            localProperties.load(reader)
+        }
+    }
+    def debugGeminiKey = localProperties.getProperty('gemini.api.key', '')
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+
+    def keystoreProperties = new Properties()
+    def keystorePropertiesFile = rootProject.file('keystore.properties')
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.withReader('UTF-8') { reader ->
+            keystoreProperties.load(reader)
+        }
+    }
+    def releaseStoreFilePath = System.getenv('FINANCIER_RELEASE_STORE_FILE') ?: keystoreProperties.getProperty('storeFile', '')
+    def releaseStorePassword = System.getenv('FINANCIER_RELEASE_STORE_PASSWORD') ?: keystoreProperties.getProperty('storePassword', '')
+    def releaseKeyAlias = System.getenv('FINANCIER_RELEASE_KEY_ALIAS') ?: keystoreProperties.getProperty('keyAlias', '')
+    def releaseKeyPassword = System.getenv('FINANCIER_RELEASE_KEY_PASSWORD') ?: keystoreProperties.getProperty('keyPassword', '')
+    def releaseStoreFileObj = releaseStoreFilePath ? rootProject.file(releaseStoreFilePath) : null
+    def hasReleaseSigning = releaseStoreFileObj != null && releaseStoreFileObj.exists() &&
+        !releaseStorePassword.isEmpty() && !releaseKeyAlias.isEmpty() && !releaseKeyPassword.isEmpty()
+
     defaultConfig {
         applicationId "com.financier.app"
         minSdk 30
@@ -18,26 +44,49 @@ android {
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
-        // Gemini API Key from local.properties
-        def localProperties = new Properties()
-        def localPropertiesFile = rootProject.file('local.properties')
-        if (localPropertiesFile.exists()) {
-            localPropertiesFile.withReader('UTF-8') { reader ->
-                localProperties.load(reader)
-            }
-        }
-        buildConfigField "String", "GEMINI_API_KEY", "\"${localProperties.getProperty('gemini.api.key', '')}\""
-
         // SQLCipher passphrase salt
         buildConfigField "String", "DB_SALT", "\"financier_secure_2024_v1\""
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile releaseStoreFileObj
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            buildConfigField "String", "GEMINI_API_KEY", "\"${debugGeminiKey}\""
+        }
         release {
             minifyEnabled true
             shrinkResources true
-            signingConfig signingConfigs.debug
+            buildConfigField "String", "GEMINI_API_KEY", "\"\""
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    gradle.taskGraph.whenReady { taskGraph ->
+        def needsReleaseSigning = taskGraph.allTasks.any { task ->
+            task.project == project && (
+                task.name.equalsIgnoreCase('assembleRelease') ||
+                task.name.equalsIgnoreCase('packageRelease') ||
+                task.name.equalsIgnoreCase('bundleRelease')
+            )
+        }
+        if (needsReleaseSigning && !hasReleaseSigning) {
+            throw new GradleException(
+                'Release signing credentials are required outside Git. ' +
+                'Configure keystore.properties or FINANCIER_RELEASE_* environment variables.'
+            )
         }
     }
 
@@ -53,6 +102,22 @@ android {
     buildFeatures {
         viewBinding true
         buildConfig true
+    }
+
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+        }
+    }
+
+    sourceSets {
+        androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
+    }
+}
+
+kapt {
+    arguments {
+        arg("room.schemaLocation", "$projectDir/schemas")
     }
 }
 
@@ -93,7 +158,6 @@ dependencies {
     implementation "com.squareup.retrofit2:retrofit:2.9.0"
     implementation "com.squareup.retrofit2:converter-gson:2.9.0"
     implementation "com.squareup.okhttp3:okhttp:4.12.0"
-    implementation "com.squareup.okhttp3:logging-interceptor:4.12.0"
     implementation "com.google.code.gson:gson:2.10.1"
 
     // MPAndroidChart
@@ -117,6 +181,9 @@ dependencies {
 
     // Testing
     testImplementation 'junit:junit:4.13.2'
+    testImplementation "androidx.room:room-testing:2.6.1"
+    testImplementation "androidx.test:core-ktx:1.5.0"
+    testImplementation "org.robolectric:robolectric:4.12.2"
     androidTestImplementation 'androidx.test.ext:junit:1.1.5'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'
 }

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -15,12 +16,13 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.financier.app.R
+import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.data.bank.BankSmsParser
 import com.financier.app.data.local.AppDatabase
-import com.financier.app.data.local.entity.BankSmsLogEntity
-import com.financier.app.data.local.entity.TransactionEntity
+import com.financier.app.data.repository.LedgerRepository
 import com.financier.app.databinding.FragmentBankLinkBinding
+import com.financier.app.widget.FinanceWidgetProvider
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -84,16 +86,28 @@ class BankLinkFragment : Fragment() {
     }
 
     private fun showSmsDisclosure() {
-        MaterialAlertDialogBuilder(requireContext())
+        val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.sms_disclosure_title)
             .setMessage(R.string.sms_disclosure_message)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.sms_disclosure_continue) { _, _ ->
-                requestPermissionLauncher.launch(
-                    arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
+                val perms = mutableListOf(
+                    Manifest.permission.RECEIVE_SMS,
+                    Manifest.permission.READ_SMS
                 )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(
+                        requireContext(),
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    perms.add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                requestPermissionLauncher.launch(perms.toTypedArray())
             }
-            .show()
+            .create()
+        ScreenSecurityHelper.applySecureFlags(dialog.window)
+        dialog.show()
     }
 
     private fun updateUiState(isGranted: Boolean) {
@@ -111,84 +125,68 @@ class BankLinkFragment : Fragment() {
     }
 
     private fun scanInboxSms() {
-        val userId = SessionManager.getUserId(requireContext())
-        if (userId == -1L) return
+        val ctx = requireContext()
+        val userId = SessionManager.getUserId(ctx)
+        if (!SessionManager.isSessionUnlocked(ctx) || userId <= 0L) {
+            Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+            return
+        }
 
         binding.btnScanHistory.isEnabled = false
         binding.btnScanHistory.text = "Đang quét..."
 
         lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(requireContext())
-            val smsLogDao = db.bankSmsLogDao()
-            val transactionDao = db.transactionDao()
-            val accountDao = db.financialAccountDao()
-
+            val db = AppDatabase.getDatabase(ctx)
             var importedCount = 0
+            var skippedUnlinkedOrAmbiguous = 0
 
             val uri = Uri.parse("content://sms/inbox")
             val projection = arrayOf("body", "address", "date")
-            val cursor: Cursor? = requireContext().contentResolver.query(
-                uri, projection, null, null, "date DESC"
-            )
+            val cursor: Cursor? = try {
+                ctx.contentResolver.query(uri, projection, null, null, "date DESC")
+            } catch (_: SecurityException) {
+                null
+            }
 
             cursor?.use {
                 val bodyIndex = it.getColumnIndexOrThrow("body")
                 val addressIndex = it.getColumnIndexOrThrow("address")
                 val dateIndex = it.getColumnIndexOrThrow("date")
 
-                val accounts = accountDao.getAccountsByUserSync(userId)
-
                 while (it.moveToNext()) {
+                    if (!SessionManager.isSessionUnlocked(ctx) || SessionManager.getUserId(ctx) != userId) {
+                        break
+                    }
                     val body = it.getString(bodyIndex) ?: continue
                     val sender = it.getString(addressIndex) ?: continue
                     val timestamp = it.getLong(dateIndex)
 
-                    if (BankSmsParser.isBankSender(sender)) {
-                        // Check if duplicate
-                        if (smsLogDao.isSmsParsed(body, timestamp) == 0) {
-                            val parsed = BankSmsParser.parse(sender, body)
-                            if (parsed != null) {
-                                // Find account
-                                val bankAccount = accounts.find { acc ->
-                                    acc.accountType == "BANK" || acc.name.contains(parsed.bankName, ignoreCase = true)
-                                } ?: accounts.firstOrNull()
+                    if (!BankSmsParser.isBankSender(sender)) continue
 
-                                if (bankAccount != null) {
-                                    val transaction = TransactionEntity(
-                                        userId = userId,
-                                        accountId = bankAccount.id,
-                                        amount = parsed.amount,
-                                        type = parsed.type,
-                                        category = if (parsed.type == "INCOME") "income" else "others",
-                                        note = "[${parsed.bankName}] ${parsed.note}",
-                                        dateMs = parsed.dateMs
-                                    )
-                                    val txId = transactionDao.insertTransaction(transaction)
-
-                                    smsLogDao.insertLog(
-                                        BankSmsLogEntity(
-                                            smsBody = body,
-                                            sender = sender,
-                                            timestamp = timestamp,
-                                            transactionId = txId
-                                        )
-                                    )
-                                    importedCount++
-                                }
-                            }
-                        }
+                    when (LedgerRepository.importBankSms(db, userId, sender, body, timestamp, appContext = ctx)) {
+                        is LedgerRepository.SmsImportResult.Imported -> importedCount++
+                        is LedgerRepository.SmsImportResult.MissingLinkedAccount,
+                        is LedgerRepository.SmsImportResult.AmbiguousLinkedAccounts -> skippedUnlinkedOrAmbiguous++
+                        LedgerRepository.SmsImportResult.Duplicate,
+                        LedgerRepository.SmsImportResult.InvalidOrUnsupported -> Unit
                     }
                 }
             }
 
+            if (importedCount > 0) {
+                FinanceWidgetProvider.updateAll(ctx)
+            }
+
             withContext(Dispatchers.Main) {
+                if (!isAdded || _binding == null) return@withContext
                 binding.btnScanHistory.isEnabled = true
                 binding.btnScanHistory.text = getString(R.string.scan_old_sms)
-                Toast.makeText(
-                    requireContext(),
-                    getString(R.string.scan_old_sms_success, importedCount),
-                    Toast.LENGTH_LONG
-                ).show()
+                val msg = if (skippedUnlinkedOrAmbiguous > 0) {
+                    getString(R.string.sms_skipped_summary, importedCount, skippedUnlinkedOrAmbiguous)
+                } else {
+                    getString(R.string.scan_old_sms_success, importedCount)
+                }
+                Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
             }
         }
     }

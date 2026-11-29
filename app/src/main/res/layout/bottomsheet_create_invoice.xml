@@ -45,7 +45,7 @@
                 android:background="@drawable/bg_badge"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="2dp"
-                android:text="DOANH NGHIỆP: @DAWN"
+                android:text="DOANH NGHIỆP (DEMO)"
                 android:textColor="@color/primary"
                 android:textSize="10sp"
                 android:textStyle="bold" />

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Xml
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -29,8 +30,9 @@ object FinancialNewsManager {
     private const val KEY_NEWS_CACHE = "cached_news_json"
     private const val KEY_LAST_SYNC = "last_news_sync_timestamp"
 
-    private val httpClient by lazy {
+    internal val httpClient by lazy {
         OkHttpClient.Builder()
+            .connectionSpecs(listOf(ConnectionSpec.RESTRICTED_TLS, ConnectionSpec.MODERN_TLS))
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .build()
@@ -114,10 +116,12 @@ object FinancialNewsManager {
                     .header("User-Agent", "FinancierApp/1.0 (Android; Mobile)")
                     .build()
                 val response = httpClient.newCall(request).execute()
-                if (response.isSuccessful) {
-                    val xmlBody = response.body?.string().orEmpty()
-                    val parsed = parseRssXml(xmlBody, sourceName)
-                    results.addAll(parsed)
+                response.use { resp ->
+                    if (resp.isSuccessful) {
+                        val xmlBody = resp.body?.string().orEmpty()
+                        val parsed = parseRssXml(xmlBody, sourceName)
+                        results.addAll(parsed)
+                    }
                 }
             } catch (_: Exception) {
                 // Continue to next feed if one fails
@@ -126,7 +130,7 @@ object FinancialNewsManager {
         return if (results.isNotEmpty()) results.take(15) else emptyList()
     }
 
-    private fun parseRssXml(xml: String, sourceName: String): List<NewsItem> {
+    internal fun parseRssXml(xml: String, @Suppress("UNUSED_PARAMETER") sourceName: String): List<NewsItem> {
         val items = mutableListOf<NewsItem>()
         if (xml.isBlank()) return items
 
@@ -170,13 +174,13 @@ object FinancialNewsManager {
                     }
                     XmlPullParser.END_TAG -> {
                         if (tagName.equals("item", ignoreCase = true)) {
-                            if (title.isNotBlank()) {
+                            if (title.isNotBlank() && NewsUrlPolicy.isAllowedArticleUrl(link)) {
                                 items.add(
                                     NewsItem(
                                         title = title,
                                         description = description,
-                                        link = link,
-                                        source = sourceName,
+                                        link = link.trim(),
+                                        source = NewsUrlPolicy.trustedSourceLabel(link),
                                         pubDate = formatPubDate(pubDate)
                                     )
                                 )
@@ -243,19 +247,23 @@ object FinancialNewsManager {
         }
     }
 
-    private fun loadFromCache(prefs: android.content.SharedPreferences): List<NewsItem> {
+    internal fun loadFromCache(prefs: android.content.SharedPreferences): List<NewsItem> {
         val raw = prefs.getString(KEY_NEWS_CACHE, null) ?: return emptyList()
         val list = mutableListOf<NewsItem>()
         try {
             val array = JSONArray(raw)
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
+                val link = obj.optString("link").trim()
+                if (!NewsUrlPolicy.isAllowedArticleUrl(link)) continue
+                val title = obj.optString("title").trim()
+                if (title.isBlank()) continue
                 list.add(
                     NewsItem(
-                        title = obj.optString("title"),
+                        title = title,
                         description = obj.optString("description"),
-                        link = obj.optString("link"),
-                        source = obj.optString("source"),
+                        link = link,
+                        source = NewsUrlPolicy.trustedSourceLabel(link),
                         pubDate = obj.optString("pubDate"),
                         timestamp = obj.optLong("timestamp", System.currentTimeMillis())
                     )

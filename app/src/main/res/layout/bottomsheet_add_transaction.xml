@@ -90,6 +90,7 @@
                 android:gravity="center_vertical">
 
                 <TextView
+                    android:id="@+id/tv_currency_symbol"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="₫"
@@ -209,241 +210,100 @@
 
         </LinearLayout>
 
-        <!-- Category section -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/category"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:textColor="@color/on_surface"
-            android:layout_marginBottom="12dp"/>
-
-        <!-- Category Grid (4 cols) -->
-        <GridLayout
+        <!-- Source Account Selector -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/btn_select_account"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:columnCount="4"
-            android:useDefaultMargins="false"
-            android:layout_marginBottom="16dp">
+            android:layout_marginBottom="16dp"
+            app:cardBackgroundColor="@color/surface_container_high"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp">
 
-            <!-- Food -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cat_food"
-                style="@style/Widget.MaterialComponents.Button.Icon"
-                android:layout_width="0dp"
-                android:layout_columnWeight="1"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_margin="4dp"
-                android:text="@string/cat_food"
-                android:textSize="10sp"
-                android:textColor="@color/primary"
-                app:icon="@drawable/ic_cat_food"
-                app:iconGravity="top"
-                app:iconTint="@color/primary"
-                app:backgroundTint="@color/surface_container_highest"
-                app:cornerRadius="12dp"
-                android:paddingVertical="10dp"/>
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="12dp">
 
-            <!-- Transport -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cat_transport"
-                style="@style/Widget.MaterialComponents.Button.Icon"
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_marginEnd="10dp"
+                    android:src="@drawable/ic_cat_bills"
+                    app:tint="@color/primary"
+                    android:importantForAccessibility="no" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/source_account_label"
+                        android:textColor="@color/on_surface_variant"
+                        android:textSize="10sp" />
+
+                    <TextView
+                        android:id="@+id/tv_source_account"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/loading"
+                        android:textColor="@color/on_surface"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/ic_chevron_right"
+                    app:tint="@color/on_surface_variant"
+                    android:importantForAccessibility="no" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Category section -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:layout_marginBottom="8dp">
+
+            <TextView
                 android:layout_width="0dp"
-                android:layout_columnWeight="1"
                 android:layout_height="wrap_content"
-                android:layout_margin="4dp"
-                android:text="@string/cat_transport"
-                android:textSize="10sp"
-                android:textColor="@color/primary"
-                app:icon="@drawable/ic_cat_transport"
-                app:iconGravity="top"
-                app:iconTint="@color/primary"
-                app:backgroundTint="@color/surface_container_highest"
-                app:cornerRadius="12dp"
-                android:paddingVertical="10dp"/>
+                android:layout_weight="1"
+                android:text="@string/category"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:textColor="@color/on_surface" />
 
-            <!-- Shopping -->
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cat_shopping"
-                style="@style/Widget.MaterialComponents.Button.Icon"
-                android:layout_width="0dp"
-                android:layout_columnWeight="1"
+                android:id="@+id/btn_manage_categories"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_margin="4dp"
-                android:text="@string/cat_shopping"
-                android:textSize="10sp"
-                android:textColor="@color/primary"
-                app:icon="@drawable/ic_cat_shopping"
-                app:iconGravity="top"
-                app:iconTint="@color/primary"
-                app:backgroundTint="@color/surface_container_highest"
-                app:cornerRadius="12dp"
-                android:paddingVertical="10dp"/>
+                android:minHeight="40dp"
+                android:text="@string/manage_categories_action"
+                android:textSize="12sp"
+                android:textColor="@color/primary" />
+        </LinearLayout>
 
-            <!-- Health -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cat_health"
-                style="@style/Widget.MaterialComponents.Button.Icon"
-                android:layout_width="0dp"
-                android:layout_columnWeight="1"
-                android:layout_height="wrap_content"
-                android:layout_margin="4dp"
-                android:text="@string/cat_health"
-                android:textSize="10sp"
-                android:textColor="@color/primary"
-                app:icon="@drawable/ic_cat_health"
-                app:iconGravity="top"
-                app:iconTint="@color/primary"
-                app:backgroundTint="@color/surface_container_highest"
-                app:cornerRadius="12dp"
-                android:paddingVertical="10dp"/>
-
-            <!-- Entertainment -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cat_entertain"
-                style="@style/Widget.MaterialComponents.Button.Icon"
-                android:layout_width="0dp"
-                android:layout_columnWeight="1"
-                android:layout_height="wrap_content"
-                android:layout_margin="4dp"
-                android:text="@string/cat_entertainment"
-                android:textSize="10sp"
-                android:textColor="@color/primary"
-                app:icon="@drawable/ic_cat_entertainment"
-                app:iconGravity="top"
-                app:iconTint="@color/primary"
-                app:backgroundTint="@color/surface_container_highest"
-                app:cornerRadius="12dp"
-                android:paddingVertical="10dp"/>
-
-            <!-- Housing -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cat_housing"
-                style="@style/Widget.MaterialComponents.Button.Icon"
-                android:layout_width="0dp"
-                android:layout_columnWeight="1"
-                android:layout_height="wrap_content"
-                android:layout_margin="4dp"
-                android:text="@string/cat_housing"
-                android:textSize="10sp"
-                android:textColor="@color/primary"
-                app:icon="@drawable/ic_cat_housing"
-                app:iconGravity="top"
-                app:iconTint="@color/primary"
-                app:backgroundTint="@color/surface_container_highest"
-                app:cornerRadius="12dp"
-                android:paddingVertical="10dp"/>
-
-            <!-- Education -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cat_edu"
-                style="@style/Widget.MaterialComponents.Button.Icon"
-                android:layout_width="0dp"
-                android:layout_columnWeight="1"
-                android:layout_height="wrap_content"
-                android:layout_margin="4dp"
-                android:text="@string/cat_education"
-                android:textSize="10sp"
-                android:textColor="@color/primary"
-                app:icon="@drawable/ic_cat_education"
-                app:iconGravity="top"
-                app:iconTint="@color/primary"
-                app:backgroundTint="@color/surface_container_highest"
-                app:cornerRadius="12dp"
-                android:paddingVertical="10dp"/>
-
-            <!-- Gym -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cat_gym"
-                style="@style/Widget.MaterialComponents.Button.Icon"
-                android:layout_width="0dp"
-                android:layout_columnWeight="1"
-                android:layout_height="wrap_content"
-                android:layout_margin="4dp"
-                android:text="@string/cat_gym"
-                android:textSize="10sp"
-                android:textColor="@color/primary"
-                app:icon="@drawable/ic_cat_gym"
-                app:iconGravity="top"
-                app:iconTint="@color/primary"
-                app:backgroundTint="@color/surface_container_highest"
-                app:cornerRadius="12dp"
-                android:paddingVertical="10dp"/>
-
-            <!-- Bills -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cat_bills"
-                style="@style/Widget.MaterialComponents.Button.Icon"
-                android:layout_width="0dp"
-                android:layout_columnWeight="1"
-                android:layout_height="wrap_content"
-                android:layout_margin="4dp"
-                android:text="@string/cat_bills"
-                android:textSize="10sp"
-                android:textColor="@color/primary"
-                app:icon="@drawable/ic_cat_bills"
-                app:iconGravity="top"
-                app:iconTint="@color/primary"
-                app:backgroundTint="@color/surface_container_highest"
-                app:cornerRadius="12dp"
-                android:paddingVertical="10dp"/>
-
-            <!-- Travel -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cat_travel"
-                style="@style/Widget.MaterialComponents.Button.Icon"
-                android:layout_width="0dp"
-                android:layout_columnWeight="1"
-                android:layout_height="wrap_content"
-                android:layout_margin="4dp"
-                android:text="@string/cat_travel"
-                android:textSize="10sp"
-                android:textColor="@color/primary"
-                app:icon="@drawable/ic_cat_travel"
-                app:iconGravity="top"
-                app:iconTint="@color/primary"
-                app:backgroundTint="@color/surface_container_highest"
-                app:cornerRadius="12dp"
-                android:paddingVertical="10dp"/>
-
-            <!-- Pets -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cat_pets"
-                style="@style/Widget.MaterialComponents.Button.Icon"
-                android:layout_width="0dp"
-                android:layout_columnWeight="1"
-                android:layout_height="wrap_content"
-                android:layout_margin="4dp"
-                android:text="@string/cat_pets"
-                android:textSize="10sp"
-                android:textColor="@color/primary"
-                app:icon="@drawable/ic_cat_pets"
-                app:iconGravity="top"
-                app:iconTint="@color/primary"
-                app:backgroundTint="@color/surface_container_highest"
-                app:cornerRadius="12dp"
-                android:paddingVertical="10dp"/>
-
-            <!-- Others -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cat_others"
-                style="@style/Widget.MaterialComponents.Button.Icon"
-                android:layout_width="0dp"
-                android:layout_columnWeight="1"
-                android:layout_height="wrap_content"
-                android:layout_margin="4dp"
-                android:text="@string/cat_others"
-                android:textSize="10sp"
-                android:textColor="@color/primary"
-                app:icon="@drawable/ic_cat_others"
-                app:iconGravity="top"
-                app:iconTint="@color/primary"
-                app:backgroundTint="@color/surface_container_highest"
-                app:cornerRadius="12dp"
-                android:paddingVertical="10dp"/>
-
-        </GridLayout>
+        <!-- Dynamic Category Grid -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_categories"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:nestedScrollingEnabled="false"
+            android:layout_marginBottom="16dp" />
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

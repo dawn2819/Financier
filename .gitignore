@@ -20,6 +20,7 @@ captures/
 
 # Local config (chứa API key — KHÔNG push lên GitHub)
 local.properties
+keystore.properties
 
 # Signing
 *.jks

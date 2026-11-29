@@ -1,38 +1,44 @@
 package com.financier.app.common
 
+import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
 
 object CurrencyFormatter {
 
     fun convert(amount: Double, from: String, to: String): Double {
-        if (from == to) return amount
-        return if (from == "USD" && to == "VND") amount * 25000.0
-        else if (from == "VND" && to == "USD") amount / 25000.0
-        else amount
+        return MoneyValidator.convertExact(amount, from, to).toDouble()
     }
 
     fun format(amount: Double, currency: String): String {
+        val safeAmount = if (amount.isNaN() || !amount.isFinite()) 0.0 else amount
+        val scaled = try {
+            val scale = MoneyValidator.scaleForCurrency(currency)
+            BigDecimal.valueOf(safeAmount).setScale(scale, java.math.RoundingMode.HALF_UP)
+        } catch (_: Exception) {
+            BigDecimal.ZERO
+        }
         return when (currency) {
             "VND" -> {
                 val formatter = NumberFormat.getNumberInstance(Locale("vi", "VN"))
                 formatter.maximumFractionDigits = 0
-                "${formatter.format(amount)} ₫"
+                "${formatter.format(scaled)} ₫"
             }
             "USD" -> {
                 val formatter = NumberFormat.getCurrencyInstance(Locale.US)
-                formatter.format(amount)
+                formatter.format(scaled)
             }
-            else -> "${amount.toLong()} ₫"
+            else -> "${scaled.toLong()} ₫"
         }
     }
 
     fun formatShort(amount: Double, currency: String): String {
+        val safeAmount = if (amount.isNaN() || !amount.isFinite()) 0.0 else amount
         return when {
-            amount >= 1_000_000_000 -> "${String.format("%.1f", amount / 1_000_000_000)}T ${getCurrencySymbol(currency)}"
-            amount >= 1_000_000 -> "${String.format("%.1f", amount / 1_000_000)}Tr ${getCurrencySymbol(currency)}"
-            amount >= 1_000 -> "${String.format("%.1f", amount / 1_000)}K ${getCurrencySymbol(currency)}"
-            else -> format(amount, currency)
+            safeAmount >= 1_000_000_000 -> "${String.format(Locale.US, "%.1f", safeAmount / 1_000_000_000)}T ${getCurrencySymbol(currency)}"
+            safeAmount >= 1_000_000 -> "${String.format(Locale.US, "%.1f", safeAmount / 1_000_000)}Tr ${getCurrencySymbol(currency)}"
+            safeAmount >= 1_000 -> "${String.format(Locale.US, "%.1f", safeAmount / 1_000)}K ${getCurrencySymbol(currency)}"
+            else -> format(safeAmount, currency)
         }
     }
 

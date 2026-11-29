@@ -42,10 +42,21 @@
                 android:id="@+id/tv_ai_mode_status"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🧠 Trợ lý tài chính On-Device"
+                android:text="@string/ai_mode_on_device_label"
                 android:textSize="11sp"
                 android:textColor="@color/on_surface_variant"/>
         </LinearLayout>
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chip_ai_mode"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/ai_mode_chip_local"
+            android:textSize="11sp"
+            android:layout_marginEnd="6dp"
+            app:chipBackgroundColor="@color/surface_container_high"
+            app:chipStrokeColor="@color/outline_variant"
+            app:chipStrokeWidth="1dp"/>
 
         <ImageButton
             android:id="@+id/btn_ai_settings"
@@ -56,7 +67,7 @@
             app:tint="@color/primary"
             android:padding="8dp"
             android:layout_marginEnd="4dp"
-            android:contentDescription="Cài đặt Gemini API Key" />
+            android:contentDescription="@string/ai_settings_content_desc" />
 
         <com.google.android.material.progressindicator.CircularProgressIndicator
             android:id="@+id/progress_ai"

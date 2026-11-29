@@ -1,0 +1,90 @@
+# Logic cốt lõi của hệ thống bảo mật Financier
+
+**Đặc tả đề xuất cho bản Android local-first · 29/11/2026.** Tài liệu này quy định hành vi đích cho Android. Hiện trạng và bằng chứng nằm trong [đối chiếu yêu cầu](report_y_tuong.md) và [đánh giá bảo mật](report_sec.md). Thứ tự đưa từng cơ chế vào ứng dụng nằm trong [kế hoạch phát triển](plan_s3c.md).
+
+## 1. Ai có quyền quyết định
+
+| Thành phần | Trách nhiệm và giới hạn |
+|---|---|
+| UI, widget, Intent, QR, SMS, tệp nhập | Cung cấp dữ liệu đầu vào. Đầu vào nào cũng cần kiểm tra lại tại điểm sử dụng. Tên đăng nhập, nhãn ngân hàng, ID đối tượng hoặc trường “đã xác nhận” do nguồn ngoài truyền tới đều không cấp quyền. |
+| Bộ quản lý phiên trên thiết bị | Xác định hồ sơ đang mở, thời điểm khóa và lần xác thực gần nhất. Cấp mã phiên ngẫu nhiên mới sau mỗi lần mở khóa/đổi hồ sơ. |
+| Lớp nghiệp vụ và Room | Lấy chủ thể từ phiên, kiểm tra quyền sở hữu, vai trò, loại thao tác, trạng thái và phiên bản bản ghi. Đây là đường ghi chung cho UI, nhập dữ liệu và đề xuất AI đã duyệt. |
+| Keystore và kho dữ liệu | Keystore bảo vệ khóa bọc. SQLCipher bảo vệ toàn bộ DB. AES-GCM bảo vệ phong bì khóa, bí mật theo hồ sơ và bản sao di động. Phạm vi quyền từng người dùng vẫn do lớp nghiệp vụ trong tiến trình ứng dụng thực thi. |
+| AI cục bộ hoặc cloud | Nhận ngữ cảnh đã cho phép, trả lời hoặc đề xuất. Model không có tham chiếu DAO, khóa mã hóa, quyền điều khiển UI hay thẩm quyền xác nhận. Khi người dùng bật Gemini BYOK, Android gửi yêu cầu trực tiếp và giới hạn tần suất trong bản cài. |
+
+Tình huống cần bảo vệ gồm mất bản sao DB/backup, người cầm máy sau khi phiên hết hạn, hai hồ sơ dùng chung một bản cài và dữ liệu đến từ nguồn ngoài. Trên máy mà tiến trình đã bị kiểm soát, dữ liệu đang hiển thị sau mở khóa vẫn có thể bị quan sát. Phát hiện môi trường rủi ro và làm rối mã chỉ giảm một phần nguy cơ đó.
+
+## 2. Mở khóa và vòng đời phiên · F09, S01, S02, S09, S10
+
+**Đăng nhập và mở lại hồ sơ.** Cài mới hoặc sau đăng xuất, xác thực đúng cặp username/mật khẩu. Username không tồn tại kết thúc lần thử. Đổi hồ sơ là một lần đăng nhập mới. Sau khi xác thực, cho phép thiết lập PIN ứng dụng sáu số theo userId để mở lại hồ sơ đã chọn khi hết ba phút hoặc sau khi khởi động lại. Nếu chưa bật PIN, dùng mật khẩu. Lưu verifier PIN và bộ đếm ở kho riêng theo hồ sơ, độc lập với dữ liệu phiên bị xóa khi logout. Kho xác thực chỉ mở dữ liệu tối thiểu để kiểm tra danh tính. Lỗi Keystore dẫn tới khôi phục có xác thực.
+
+**KDF.** Dùng PBKDF2-HMAC-SHA-256 của nền tảng, salt ngẫu nhiên tối thiểu 16 byte mỗi lần đặt PIN hoặc mật khẩu, lưu phiên bản thuật toán và chi phí, so sánh trong thời gian hằng. Verifier của PIN ngắn phải được bảo vệ bằng bí mật Keystore. Chạy KDF ngoài luồng UI. Lấy 600.000 vòng làm điểm tham chiếu để đo p50/p95 trên thiết bị API 30 và thiết bị mới. Chốt ngân sách độ trễ và mức chi phí qua benchmark trước khi phát hành. Mức 100.000–210.000 trong phản hồi chưa được đo tại dự án. Chỉ nâng hash mật khẩu cũ sau khi chính mật khẩu đó được xác minh. [Android SecretKeyFactory](https://developer.android.com/reference/javax/crypto/SecretKeyFactory) · [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+
+| Trạng thái hoặc sự kiện | Quy tắc chuyển |
+|---|---|
+| Cài mới hoặc chưa có hồ sơ được chọn | Vào màn hình đăng nhập/đăng ký. Kho xác thực tối thiểu cho phép tra cứu và kiểm tra thông tin đăng nhập trước khi mở giao diện sổ. Với bản cũ, dịch vụ di trú có thể đọc DB v5 trong phạm vi nội bộ. |
+| Khởi chạy lại tiến trình, đổi hồ sơ, đăng xuất | Mặc định khóa. Hủy mã phiên, đề xuất AI chờ duyệt và tác vụ mang định danh cũ. Xóa dữ liệu màn hình, bản giải mã trong cache và cập nhật widget. Hồ sơ mới phải tự xác thực. |
+| Đang khóa, đúng PIN hoặc sinh trắc đã đăng ký | Kiểm tra hồ sơ và thời gian chờ, cấp phiên mới. Sinh trắc mạnh dùng BiometricPrompt với CryptoObject và khóa Keystore yêu cầu xác thực. Chỉ bật sau khi chủ hồ sơ xác nhận. Người dùng được thông báo rằng sinh trắc đã đăng ký trên thiết bị có thể mở hồ sơ đã bật tính năng. Khi khóa sinh trắc mất hiệu lực, trở về PIN/mật khẩu theo chính sách. [Android BiometricPrompt](https://developer.android.com/identity/sign-in/biometric-auth) |
+| Sai PIN liên tiếp | Chính sách khởi điểm đề xuất: sai 5 lần thì chờ 30 giây, các lần sai tiếp theo tăng gấp đôi đến tối đa 15 phút. Cập nhật số lần và hạn chờ nguyên tử theo hồ sơ. Hạn chờ áp dụng cho mọi lối vào nhanh. Đặt lại sau xác thực hợp lệ. |
+| Chuyển nền hoặc hết ba phút bất hoạt | Dùng đồng hồ đơn điệu trong lần khởi động hiện tại. Khi quá hạn đặt trạng thái khóa **trước** khi điều hướng. Tại resume, widget, thông báo, Intent và ngay trước thao tác ghi đều đọc cùng trạng thái. Mở lại Activity không xóa khóa. |
+| Khởi động lại máy, đồng hồ bất thường, lỗi kho bí mật | Khôi phục bộ đếm được bảo vệ. Nếu không xác minh được thời gian đã chờ sau reboot, áp lại khoảng chờ còn lưu theo hướng bảo thủ. Lỗi Keystore đưa người dùng vào luồng khôi phục, không ghi bí mật sang preferences thường. |
+
+Áp dụng FLAG_SECURE cho cửa sổ tài chính, đăng nhập, thiết lập khóa và hộp thoại nhạy cảm trước khi vẽ. Kiểm tra chụp/quay màn hình và hình thu nhỏ trong Recent Apps. Widget và notification có chính sách che riêng vì chúng do host Android hiển thị. Cho phép đặt lại PIN sau xác minh mật khẩu hồ sơ với bộ đếm thử sai tương đương, hoặc phục hồi bằng bản sao hợp lệ nếu mất khóa máy.
+
+**Xác nhận P2P.** Hiển thị người nhận, số tiền và tài khoản nguồn. Nếu đã bật sinh trắc mạnh, dùng CryptoObject với khóa yêu cầu xác thực để xác nhận bản tóm tắt lệnh gắn với hồ sơ, phiên và ID dùng một lần. Khi mở khóa ứng dụng, CryptoObject giải mã bí mật mở phiên riêng của hồ sơ. Thiết bị chỉ hỗ trợ Class 2, khóa bị vô hiệu hoặc người dùng chọn dự phòng thì yêu cầu mật khẩu của người chuyển cho P2P. PIN nhanh chỉ dùng mở phiên. Hủy toàn bộ hộp xác nhận tạo 0 bút toán. Kiểm tra lại phiên và số dư khi ghi.
+
+## 3. Khóa và hai lần chuyển đổi dữ liệu · S03, S04, S05, S11
+
+| Dữ liệu | Cách bảo vệ đề xuất |
+|---|---|
+| DB của bản cài | SQLCipher dùng khóa ngẫu nhiên 32 byte. Bọc bằng AES-GCM với khóa chính không xuất được trong Android Keystore. Phong bì trong vùng riêng có phiên bản, nonce duy nhất theo khóa và tag xác thực. Mất khóa hoặc lỗi giải bọc thì ngừng mở sổ và mời phục hồi. |
+| Số tiền và ghi chú | Bản release này giữ định dạng Room truy vấn được bên trong SQLCipher. Hạn chế đọc/ghi theo owner bằng tham số DAO và ràng buộc tại lớp nghiệp vụ. S04 mã hóa cấp trường còn mở nếu sau này có ranh giới khóa riêng hoặc yêu cầu bảo vệ trường độc lập. |
+| Khóa Gemini cá nhân | Mã hóa theo hồ sơ, gắn userId và mục đích vào dữ liệu xác thực của phong bì. Chỉ lấy khóa khi chọn cloud và phiên còn hiệu lực. Logout xóa bản rõ, lịch sử chat và dữ liệu phiên. Mục bí mật được giữ theo owner cho lần đăng nhập sau cho đến khi người dùng xóa. Khóa cũ thiếu bằng chứng về owner phải yêu cầu nhập lại. |
+| Khóa sao lưu | Tạo khóa ngẫu nhiên cho từng bản xuất. Bọc khóa bằng khóa dẫn xuất từ mật khẩu phục hồi độc lập, salt mới và KDF có phiên bản. Bản sao mang đủ thông tin để máy mới kiểm tra tính toàn vẹn và khôi phục. |
+
+**P0, schema v5 → v6.** Dừng các nguồn ghi, giữ ID, khóa ngoại và chỉ mục. Di trú tài khoản thẻ bằng danh sách cột cho phép, lưu tối đa bốn số cuối, bỏ PIN, số đầy đủ và hạn dùng không cần thiết. Kiểm tra các bảng tham chiếu và số dư trước/sau. Bật exportSchema và kiểm thử cả DB v5 dựng từ cấu trúc cũ. Khi nâng cấp phải giữ nguồn mã hóa cho đến khi đích đã xác minh, tránh để tệp phụ, bản tạm hoặc WAL cũ trong backup. Bảo toàn nghiệp vụ và xử lý phạm vi bản sao đã xuất riêng. Lỗi di trú phải giữ nguyên nguồn và báo lỗi, loại destructive fallback.
+
+**Tài khoản demo cũ.** Khi nâng bản release, vô hiệu thông tin đăng nhập đã seed công khai và thu hồi các phiên liên quan. Bảo toàn ID và sổ lịch sử. Nếu hồ sơ demo đã chứa dữ liệu người dùng, thiết kế luồng chuyển dữ liệu có xác minh riêng. Không dùng riêng tên dawn để suy ra quyền hoặc quyết định xóa hồ sơ.
+
+**P2, đổi khóa SQLCipher.** Chỉ bắt đầu sau khi xác định schema nguồn. Máy nâng thẳng từ v5 cũng phải đi qua bước làm sạch v6. Khóa độc quyền mọi nguồn ghi, kiểm tra dung lượng, tạo DB tạm mã hóa bằng khóa mới. Lưu khóa đã bọc và mốc chuyển đổi bền vững trước khi đổi DB hoạt động. Kiểm tra toàn vẹn, khóa ngoại, số dòng, tổng theo hồ sơ/tài khoản/tiền tệ; đóng DB, checkpoint và chuyển đổi có thể phục hồi sau gián đoạn. Sau khi mở lại và xác minh bằng khóa mới mới dọn nguồn cũ. Không tạo DB trắng khi file đã tồn tại nhưng mở thất bại.
+
+**Tiền tệ.** Ở P2, tất cả cửa ghi kiểm tra số hữu hạn, dương đối với số tiền giao dịch/hạn mức, đúng scale, trần và đồng tiền. Kiểm tra số dư ban đầu theo quy tắc riêng. Nếu chuyển sang số nguyên đơn vị nhỏ nhất, làm trong migration riêng sau khi duyệt quy tắc làm tròn và kiểm tra tràn số. Chuyển đồng bộ transaction.amount, initialBalance, limitAmount và invoice.amount, formatter, nguồn QR/SMS và báo cáo. VND có scale 0, USD scale 2. Đối soát riêng từng tiền tệ trước khi chấp nhận sai lệch dữ liệu cũ.
+
+## 4. Quyền, sổ thu/chi và ngân sách · F01–F05, S12
+
+1. **Kiểm tra lệnh.** Lấy hồ sơ/phiên từ bộ quản lý phiên. Kiểm tra độ dài, kiểu, ngày, loại tiền, số tiền hữu hạn, trần nghiệp vụ và ID được phép. Văn bản hiển thị được chuẩn hóa theo trường. Bind tham số trong Room. Trường sắp xếp/lọc động lấy từ danh sách cho phép. Kiểm tra chủ sở hữu ngay cả khi ID đã được UI hiển thị.
+2. **Ghi và cập nhật.** Giao dịch tay cho phép thêm, xem, sửa, xóa theo owner. Khi sửa, đối chiếu phiên bản để phát hiện ghi đè. P2P, hóa đơn và nhập SMS đi qua nghiệp vụ riêng. Release đóng thao tác tạo hóa đơn demo ở giao diện và lớp ghi kể cả khi hồ sơ cũ mang role admin. Thiếu danh tính thì dừng, không thay bằng dawn. Giữ lịch sử hợp lệ và kiểm tra đúng người được trả hóa đơn. Kiểm tra quyền, số dư hiện tại và điều kiện hóa đơn ngay trong một transaction. Với P2P phiên bản đầu, chỉ cho chuyển cùng đồng tiền. Mỗi lệnh có ID duy nhất, ghi sổ hai phía nguyên tử, lưu trạng thái xử lý để gửi lại trả cùng kết quả. Khi cần hủy, liên kết bút toán đảo với nghiệp vụ gốc.
+3. **SMS và phần thưởng.** Receiver dùng `goAsync()` cho công việc ngắn có giới hạn thời gian, luôn gọi `finish()` trong finally. Nếu cần xử lý dài, bàn giao cho tác vụ bền vững với dữ liệu tối thiểu. Phân tích theo mẫu từng ngân hàng, xác định dấu thu/chi, dấu phân nhóm, dấu thập phân và tiền tệ. Dùng biểu diễn thập phân chính xác, từ chối định dạng mơ hồ. Với mẫu hợp lệ, +150,000.00 VND phải ra 150.000 VND. Đối chiếu đúng chủ sở hữu/nguồn đã liên kết trước khi nhập, kiểm tra lại khi commit. Khi khóa hoặc thiếu liên kết, hoãn nhập đến lần quét lịch sử có đồng ý. Dấu chống trùng và bút toán cùng transaction. Chỉ notify sau commit khi có quyền trên API 33+. Trò chơi dùng điểm mô phỏng theo userId, giới hạn lượt theo ngày và mã sự kiện duy nhất, tách cả thưởng điểm danh khỏi sổ thu/chi. Bảo toàn lịch sử cũ, cho phép rà soát các khoản đã ghi.
+
+4. **Lịch và danh mục.** Dùng một bộ lọc chung cho danh sách, lịch và tìm kiếm. Khoảng ngày dùng múi giờ đã chọn với biên đầu bao gồm, biên cuối loại trừ. Tên danh mục hiển thị có thể đổi, ID và chủ sở hữu ổn định. Danh mục đã phát sinh dữ liệu được lưu trữ để còn đọc lịch sử. Tạo, sửa, xóa giao dịch hoặc đổi hạn mức đều kích hoạt tính lại nhóm/tháng liên quan.
+5. **Cảnh báo.** So sánh tổng chi thực với hạn mức trước khi làm tròn phần trăm. Đề xuất cảnh báo sớm ở 80% và thông báo hạn mức khi đạt/vượt 100%. Nếu một giao dịch vượt cả hai, chọn mức cao nhất và đánh dấu các mức thấp đã qua. Ghi sự kiện cùng transaction với khóa duy nhất theo hồ sơ, ngân sách, kỳ và ngưỡng. Sau commit mới gửi thông báo với ID ổn định. Hủy/sửa giao dịch cập nhật tiến độ, mỗi ngưỡng báo tối đa một lần mỗi kỳ. Khi không có quyền thông báo, vẫn hiện trạng thái và số vượt trong ứng dụng.
+
+## 5. AI từ câu hỏi đến thay đổi đã duyệt · F06, S05–S08
+
+**Hỏi đáp.** Mặc định chạy On-Device. Công tắc Local/Cloud tách riêng khỏi sự hiện diện của khóa. Khi chọn cloud, hiển thị bên nhận và trường dữ liệu, xác nhận đồng ý rồi tạo hội thoại mới. Khi thiếu BYOK, yêu cầu nhập hoặc cho dùng cục bộ. Android gọi đúng endpoint HTTPS của Gemini, kiểm tra chuỗi chứng thư và hostname chuẩn, gửi khóa bằng header `x-goog-api-key` và không ghi header/body vào log. Giữ bí mật BYOK khỏi bản sao, crash report và clipboard tự động. Người nắm quyền kiểm soát tiến trình sau mở khóa vẫn có thể quan sát khóa lúc sử dụng. Chọn model hỗ trợ generateContent theo danh sách của nhà cung cấp tại thời điểm triển khai, xử lý model không khả dụng bằng thông báo và lựa chọn cục bộ. [Gemini API](https://ai.google.dev/api)
+
+**Kiểm soát yêu cầu và phản hồi.** Lọc độ dài, ký tự điều khiển, bí mật và chỉ dẫn ngoài phạm vi. Loại PIN, số thẻ, API key, SMS gốc, tên/địa chỉ tài khoản khỏi ngữ cảnh gửi. Mặc định chỉ gửi nhóm dữ liệu tổng hợp tối thiểu đã chọn. Đặt văn bản người dùng/ghi chú ở phần dữ liệu tách khỏi chỉ dẫn hệ thống. Giới hạn loại đầu ra, độ dài, cấu trúc và trường cho phép. Chặn phản hồi lộ bí mật hoặc lệnh không hợp lệ trước khi hiển thị. Các bộ lọc giảm nguy cơ prompt injection và jailbreak. Lớp quyết định quyền và xác nhận độc lập vẫn bảo vệ sổ khi bộ lọc bỏ sót. [OWASP LLM Prompt Injection Prevention](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html)
+
+**Thao tác có xác nhận.** Ví dụ, khi người dùng hỏi “Giảm hạn mức ăn uống tháng này”, hệ thống đọc hạn mức được phép trong phiên rồi hiển thị danh mục, kỳ, số cũ và số đề xuất. Luồng thực thi gồm:
+
+1. Model trả lời văn bản hoặc đề xuất theo schema cố định. Phiên bản đầu hỗ trợ thêm giao dịch tay và điều chỉnh ngân sách. Lớp nghiệp vụ phân giải ID từ các đối tượng của hồ sơ, kiểm tra kiểu, đơn vị tiền và giới hạn.
+2. Thiết bị tạo bản nháp có ID ngẫu nhiên, nội dung chuẩn hóa, phiên bản dữ liệu nguồn, ID phiên và hạn dùng đề xuất năm phút. Màn hình native hiển thị chính dữ liệu này, kèm hai lựa chọn **Xác nhận** và **Hủy**. Văn bản trả lời trong chat không được coi là xác nhận.
+3. Khi người dùng xác nhận, đọc lại đúng bản nháp, đối chiếu phiên, quyền, thời hạn, phiên bản đối tượng và nội dung đã hiển thị. Ghi thay đổi và đánh dấu đã dùng trong cùng transaction. Cùng một ID đến hai lần chỉ cho một thay đổi. Giá trị cũ đã thay đổi thì yêu cầu xem lại bản nháp mới.
+4. Hủy, hết hạn, khóa hoặc đổi hồ sơ làm bản nháp mất hiệu lực. Nhật ký chỉ giữ loại thao tác, ID nội bộ, thời điểm, kết quả. Không giữ prompt, ghi chú, PIN hoặc khóa dịch vụ.
+
+**Giới hạn gọi.** Tất cả đường gửi qua cùng một bộ điều phối. Tối đa một yêu cầu đang chạy cho mỗi hồ sơ, với bộ đếm và thời gian chờ lưu theo hồ sơ/bản cài. Tôn trọng Retry-After nếu có, backoff hữu hạn khi gặp 429, không tự gửi lại thao tác ghi. Gắn phản hồi với ID phiên ban đầu, hủy hoặc bỏ phản hồi trễ khi khóa/đổi hồ sơ. Lỗi TLS dừng yêu cầu cloud. BYOK dùng quota của dự án Google sở hữu khóa. Giới hạn cục bộ không bảo đảm quota tổng trên nhiều thiết bị. AI Gateway, SPKI và quota server chỉ xem lại khi dự án vận hành endpoint riêng. [Android về TLS](https://developer.android.com/privacy-and-security/security-ssl)
+
+## 6. Sao lưu, khôi phục và xuất báo cáo · F07–F09, S11
+
+- **Xuất bản sao.** Sau xác thực gần đây, người dùng chọn hồ sơ và tệp đích qua trình chọn tài liệu Android. Tạo snapshot nhất quán. Header có phiên bản, thông số KDF trong giới hạn, salt, nonce và khóa bản sao đã bọc; xác thực cả header và payload qua AEAD. Chỉ xuất sổ, danh mục, tài khoản và ngân sách thuộc hồ sơ. Loại PIN/hash, API key, khóa máy, phiên, bản nháp, SMS gốc và dữ liệu riêng của bên đối ứng. Liên kết P2P/hóa đơn với hồ sơ ngoài phạm vi được lưu dưới dạng lịch sử chỉ đọc. Chỉ báo thành công sau khi ghi đủ tệp.
+- **Khôi phục.** Trên máy đích, xác thực hồ sơ và nhập bí mật phục hồi. Giới hạn kích thước tệp, số bản ghi và chi phí KDF trước khi xử lý. Xác minh tag, phiên bản, ID và quan hệ trong vùng staging mã hóa. Xem trước phạm vi và số lượng. Bản đầu hỗ trợ nhập vào hồ sơ mới/trống để tránh tự ghi đè sổ hiện có. Ánh xạ về owner đích, mã hóa lại bằng khóa máy mới và commit một lần. Tệp bị sửa, sai mật khẩu, thiếu liên kết bắt buộc hoặc bị gián đoạn phải để nguyên sổ hoạt động.
+- **Sao lưu hệ điều hành.** Khai báo rõ loại trừ cho cả cloud backup và chuyển thiết bị đối với DB, tệp phụ, phong bì khóa, preferences chứa phiên/bí mật và vùng staging. Kiểm chứng trên Android 11 và Android 12+. Bản sao do người dùng xuất có vòng đời riêng.
+- **Xuất PDF/CSV.** Chỉ xuất tập dữ liệu mà phiên được phép xem. Cho người dùng kiểm tra kỳ, đồng tiền và nơi lưu. Đây là tài liệu có thể đọc bằng ứng dụng khác. Nếu sau này xuất tên danh mục tùy nhập sang CSV, xử lý giá trị có thể bị bảng tính diễn giải thành công thức, bên cạnh escape dấu phân cách và dấu ngoặc kép.
+
+## 7. Thiết bị, nội dung ngoài và bản phát hành · S10, S12–S14
+
+Đọc trạng thái Developer Options nếu API hệ thống cho phép. Dấu hiệu root cục bộ chỉ sinh cảnh báo tư vấn, có thể sai hoặc thiếu. Trạng thái chưa biết và bật Developer Options riêng lẻ đều cho phép người dùng tiếp tục quản lý sổ. Play Integrity có xác minh token phía máy chủ thuộc phạm vi mở rộng.
+
+WebView kiểm tra URI đã parse, bắt buộc HTTPS và hostname trong danh sách cho phép khi nhận RSS, trước khi dùng cache, ở lần tải đầu và khi chuyển hướng. Tắt truy cập content/file cho trình đọc tin. Chỉ chuyển điều hướng nội bộ đã kiểm tra một lần, không phát lại extras cũ sau khóa phiên. Intent chỉ nhận các tham số cần thiết. Tìm ATM dùng tọa độ gần đúng khi đủ cho mục đích và nêu rõ bên nhận; khi mọi nguồn lỗi thì hiện trạng thái thất bại, chỉ cho chỉ đường với địa điểm có nguồn xác minh. Widget không chứa số tiền/ghi chú khi phiên khóa.
+
+Release bật R8, rà lại các keep rule cần thiết, giữ mapping ở kho build giới hạn truy cập. CI kiểm tra APK cuối có chữ ký phát hành đúng, debug tắt, log HTTP nhạy cảm tắt và không đóng gói khóa dùng chung. Kiểm thử sau thu gọn gồm mở DB cũ/mới, mở khóa, giao dịch, xuất/nhập, AI cục bộ và cloud thử nghiệm. Các trường hợp kiểm thử liên giai đoạn nằm trong [kế hoạch nghiệm thu](plan_s3c.md).

@@ -56,6 +56,10 @@ class DashboardFragment : Fragment() {
         setupChart()
         setupClickListeners()
         observeData()
+
+        parentFragmentManager.setFragmentResultListener("financier_ledger_changed", viewLifecycleOwner) { _, _ ->
+            viewModel.loadData()
+        }
     }
 
     private fun setupGreeting() {
@@ -178,6 +182,10 @@ class DashboardFragment : Fragment() {
 
         viewModel.accountCurrencyMap.observe(viewLifecycleOwner) { map ->
             transactionAdapter.updateAccountCurrencyMap(map)
+        }
+
+        viewModel.categories.observe(viewLifecycleOwner) { cats ->
+            transactionAdapter.updateCategories(cats.orEmpty())
         }
 
         viewModel.balance.observe(viewLifecycleOwner) { balance ->

@@ -4,9 +4,9 @@ import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import com.financier.app.common.CategoryCatalog
 import com.financier.app.common.CurrencyFormatter
 import com.financier.app.databinding.ItemCategoryBreakdownBinding
-import com.financier.app.ui.transactions.TransactionAdapter
 
 class CategoryBreakdownAdapter : RecyclerView.Adapter<CategoryBreakdownAdapter.ViewHolder>() {
 
@@ -42,7 +42,9 @@ class CategoryBreakdownAdapter : RecyclerView.Adapter<CategoryBreakdownAdapter.V
 
         fun bind(item: CategorySpending) {
             val ctx = binding.root.context
-            val (_, name, colorHex) = TransactionAdapter.getCategoryInfo(ctx, item.category)
+            val fallback = CategoryCatalog.resolveAppearance(ctx, item.categoryId, item.category, "EXPENSE")
+            val name = item.displayName.ifBlank { fallback.displayName }
+            val colorHex = CategoryCatalog.validColorOrDefault(item.colorHex.ifBlank { fallback.colorHex })
 
             binding.tvCategoryName.text = name
             binding.tvAmount.text = CurrencyFormatter.formatShort(item.amount, currency)

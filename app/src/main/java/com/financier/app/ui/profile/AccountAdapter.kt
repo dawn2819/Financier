@@ -26,7 +26,12 @@ class AccountAdapter(
 
         fun bind(account: FinancialAccountEntity) {
             binding.tvAccountName.text = account.name
-            binding.tvAccountType.text = getTypeDisplay(account.accountType)
+            val baseType = getTypeDisplay(account.accountType)
+            binding.tvAccountType.text = if (account.accountType == "CREDIT_CARD" && !account.cardLast4.isNullOrBlank()) {
+                "$baseType · •••• ${account.cardLast4}"
+            } else {
+                baseType
+            }
             binding.tvCurrency.text = account.currency
 
             // Color accent

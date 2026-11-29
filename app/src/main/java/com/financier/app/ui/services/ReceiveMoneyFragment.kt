@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.financier.app.common.AppAudio
 import com.financier.app.common.CurrencyFormatter
+import com.financier.app.common.MoneyValidator
 import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
 import com.financier.app.databinding.FragmentReceiveMoneyBinding
@@ -64,8 +65,17 @@ class ReceiveMoneyFragment : Fragment() {
     }
 
     private fun setupUserData() {
+        if (!SessionManager.isSessionUnlocked(requireContext())) {
+            findNavController().navigateUp()
+            return
+        }
         currentUserId = SessionManager.getUserId(requireContext())
-        currentUsername = SessionManager.getUsername(requireContext()).ifEmpty { "dawn" }
+        currentUsername = SessionManager.getUsername(requireContext()).trim()
+        if (currentUserId <= 0L || currentUsername.isEmpty()) {
+            Toast.makeText(requireContext(), "Không xác định được hồ sơ đang mở.", Toast.LENGTH_SHORT).show()
+            findNavController().navigateUp()
+            return
+        }
 
         binding.tvUsernameBadge.text = "@$currentUsername"
 
@@ -132,11 +142,11 @@ class ReceiveMoneyFragment : Fragment() {
 
     private fun generateQrCode() {
         val amountStr = binding.etAmount.text?.toString()?.trim().orEmpty()
-        val note = binding.etMessage.text?.toString()?.trim().orEmpty()
-        val amount = amountStr.toDoubleOrNull()
+        val note = binding.etMessage.text?.toString()?.trim().orEmpty().take(200)
+        val validDecimal = MoneyValidator.parsePositiveAmountString(amountStr, "VND")
 
-        if (amount != null && amount > 0) {
-            binding.tvQrAmountDisplay.text = CurrencyFormatter.format(amount, "VND")
+        if (validDecimal != null) {
+            binding.tvQrAmountDisplay.text = CurrencyFormatter.format(validDecimal.toDouble(), "VND")
         } else {
             binding.tvQrAmountDisplay.text = "Số tiền bất kỳ"
         }
@@ -149,8 +159,8 @@ class ReceiveMoneyFragment : Fragment() {
         }
         val qrContent = buildString {
             append("financier://transfer?to=").append(currentUsername)
-            if (amount != null && amount > 0) {
-                append("&amount=").append(amount.toLong())
+            if (validDecimal != null) {
+                append("&amount=").append(validDecimal.stripTrailingZeros().toPlainString())
             }
             if (encodedNote.isNotBlank()) {
                 append("&note=").append(encodedNote)
@@ -166,8 +176,8 @@ class ReceiveMoneyFragment : Fragment() {
                     lastGeneratedBitmap = bitmap
                     binding.ivQrCode.setImageBitmap(bitmap)
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
+            } catch (_: Exception) {
+                // Fail safely without logging QR parameters or user metadata.
             }
         }
     }

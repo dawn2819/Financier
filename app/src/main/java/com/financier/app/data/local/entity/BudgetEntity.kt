@@ -16,7 +16,10 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("user_id")]
+    indices = [
+        Index("user_id"),
+        Index(value = ["user_id", "category_id"])
+    ]
 )
 data class BudgetEntity(
     @PrimaryKey(autoGenerate = true)
@@ -28,6 +31,9 @@ data class BudgetEntity(
     @ColumnInfo(name = "category")
     val category: String,
 
+    @ColumnInfo(name = "category_id")
+    val categoryId: Long? = null,
+
     @ColumnInfo(name = "limit_amount")
     val limitAmount: Double,
 
@@ -35,5 +41,8 @@ data class BudgetEntity(
     val month: Int, // 1-12
 
     @ColumnInfo(name = "year")
-    val year: Int
+    val year: Int,
+
+    @ColumnInfo(name = "version", defaultValue = "1")
+    val version: Int = 1
 )

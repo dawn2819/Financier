@@ -49,7 +49,7 @@
                 android:id="@+id/tv_display_name"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Dawn"
+                android:text=""
                 android:textSize="18sp"
                 android:textStyle="bold"
                 android:textColor="@color/on_surface"/>
@@ -58,7 +58,7 @@
                 android:id="@+id/tv_username"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@dawn"
+                android:text=""
                 android:textSize="14sp"
                 android:textColor="@color/on_surface_variant"
                 android:layout_marginTop="2dp"
@@ -99,6 +99,10 @@
                     android:textStyle="bold" />
                 <LinearLayout android:id="@+id/row_manage_accounts" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/manage_accounts" android:textSize="15sp" android:textColor="@color/on_surface"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/row_manage_categories" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/manage_categories_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
                     <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
                 </LinearLayout>
             </LinearLayout>
@@ -208,6 +212,68 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/biometric_lock" android:textSize="15sp" android:textColor="@color/on_surface"/>
                     <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switch_biometric" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/row_app_pin"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/app_pin_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
+                    <TextView android:id="@+id/tv_app_pin_status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/app_pin_status_off" android:textSize="13sp" android:textColor="@color/on_surface_variant" android:layout_marginEnd="4dp"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/row_lock_now"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/lock_now_label" android:textSize="15sp" android:textColor="@color/on_surface"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/row_backup_export"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/backup_export_row" android:textSize="15sp" android:textColor="@color/on_surface"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/row_backup_restore"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/backup_restore_row" android:textSize="15sp" android:textColor="@color/on_surface"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/row_device_environment"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/device_env_row_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
+                    <TextView android:id="@+id/tv_device_environment_status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/device_env_status_normal" android:textSize="13sp" android:textColor="@color/on_surface_variant" android:layout_marginEnd="4dp"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
                 </LinearLayout>
                 <TextView
                     android:layout_width="wrap_content"

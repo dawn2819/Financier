@@ -159,10 +159,10 @@ class ServicesHubFragment : Fragment() {
     }
 
     private fun setupEnterpriseSection() {
-        val isDawnAdmin = SessionManager.isDawnAdmin(requireContext())
-        binding.layoutEnterpriseSection.visibility = if (isDawnAdmin) View.VISIBLE else View.GONE
+        val isEnterpriseAdmin = SessionManager.isEnterpriseAdmin(requireContext())
+        binding.layoutEnterpriseSection.visibility = if (isEnterpriseAdmin) View.VISIBLE else View.GONE
 
-        if (!isDawnAdmin) {
+        if (!isEnterpriseAdmin) {
             return
         }
 
@@ -180,9 +180,12 @@ class ServicesHubFragment : Fragment() {
     }
 
     private fun updateInvoiceBadge() {
+        val ctx = requireContext()
+        val userId = SessionManager.getUserId(ctx)
+        if (!SessionManager.isEnterpriseAdmin(ctx) || userId <= 0L) return
         lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(requireContext())
-            val count = db.invoiceDao().getInvoiceCount()
+            val db = AppDatabase.getDatabase(ctx)
+            val count = db.invoiceDao().getInvoicesByCreatorSync(userId).size
             withContext(Dispatchers.Main) {
                 if (_binding != null) {
                     binding.tvInvoiceCountBadge.text = "$count hóa đơn"
@@ -192,14 +195,17 @@ class ServicesHubFragment : Fragment() {
     }
 
     private fun showInvoiceListDialog() {
+        val ctx = requireContext()
+        val userId = SessionManager.getUserId(ctx)
+        if (!SessionManager.isEnterpriseAdmin(ctx) || userId <= 0L) return
         lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(requireContext())
-            val invoices = db.invoiceDao().getAllInvoicesSync()
+            val db = AppDatabase.getDatabase(ctx)
+            val invoices = db.invoiceDao().getInvoicesByCreatorSync(userId)
 
             withContext(Dispatchers.Main) {
                 if (!isAdded) return@withContext
                 if (invoices.isEmpty()) {
-                    Toast.makeText(requireContext(), "Chưa có hóa đơn nào được tạo", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, "Chưa có hóa đơn nào được tạo", Toast.LENGTH_SHORT).show()
                     return@withContext
                 }
 
@@ -209,14 +215,14 @@ class ServicesHubFragment : Fragment() {
                     "[${inv.billCode}] ${inv.title}\n• $formatted · Khách: @${inv.targetUsername}\n• Trạng thái: $statusIcon"
                 }.toTypedArray()
 
-                AlertDialog.Builder(requireContext())
-                    .setTitle("📋 Danh sách Hóa đơn Doanh nghiệp (@dawn)")
+                AlertDialog.Builder(ctx)
+                    .setTitle("📋 Danh sách Hóa đơn Doanh nghiệp (Demo)")
                     .setItems(items) { _, which ->
                         val selected = invoices[which]
-                        val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         val clip = ClipData.newPlainText("BillCode", selected.billCode)
                         clipboard?.setPrimaryClip(clip)
-                        Toast.makeText(requireContext(), "Đã sao chép mã: ${selected.billCode}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, "Đã sao chép mã: ${selected.billCode}", Toast.LENGTH_SHORT).show()
                     }
                     .setPositiveButton("Tạo mới") { _, _ ->
                         CreateInvoiceBottomSheet.newInstance().show(childFragmentManager, CreateInvoiceBottomSheet.TAG)

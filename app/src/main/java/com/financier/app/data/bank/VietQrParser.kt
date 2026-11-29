@@ -1,12 +1,15 @@
 package com.financier.app.data.bank
 
+import com.financier.app.common.MoneyValidator
+
 object VietQrParser {
 
     data class VietQrData(
         val bankBin: String?,
         val accountNumber: String?,
         val amount: Double?,
-        val description: String?
+        val description: String?,
+        val currency: String = "VND"
     )
 
     fun parse(qrCode: String): VietQrData? {
@@ -34,8 +37,16 @@ object VietQrParser {
             }
         }
 
+        val currency = when (tlvMap["53"]) {
+            "840" -> "USD"
+            else -> "VND"
+        }
         val amountStr = tlvMap["54"]
-        val amount = amountStr?.toDoubleOrNull()
+        val amount = if (amountStr != null) {
+            MoneyValidator.parsePositiveAmountString(amountStr, currency)?.toDouble() ?: return null
+        } else {
+            null
+        }
 
         var description: String? = null
         val additionalInfoRaw = tlvMap["62"]
@@ -46,7 +57,7 @@ object VietQrParser {
             }
         }
 
-        return VietQrData(bankBin, accountNumber, amount, description)
+        return VietQrData(bankBin, accountNumber, amount, description, currency)
     }
 
     private fun parseTlv(raw: String): Map<String, String>? {

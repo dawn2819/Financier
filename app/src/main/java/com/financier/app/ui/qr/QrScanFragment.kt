@@ -13,6 +13,9 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import com.financier.app.common.CurrencyFormatter
+import com.financier.app.common.MoneyValidator
+import com.financier.app.common.ScreenSecurityHelper
+import com.financier.app.common.SessionManager
 import com.financier.app.data.bank.BankDeepLinkHelper
 import com.financier.app.data.bank.VietQrParser
 import com.financier.app.databinding.FragmentQrScanBinding
@@ -80,12 +83,32 @@ class QrScanFragment : Fragment() {
     }
 
     private fun handleQrResult(rawText: String) {
+        if (!SessionManager.isSessionUnlocked(requireContext())) {
+            Toast.makeText(requireContext(), com.financier.app.R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+            findNavController().navigateUp()
+            return
+        }
         // 1. Kiểm tra mã QR chuyển tiền nội bộ Financier
         if (rawText.startsWith("financier://transfer", ignoreCase = true) || rawText.startsWith("financier://pay", ignoreCase = true)) {
             val uri = try { Uri.parse(rawText) } catch (_: Exception) { null }
-            val recipient = uri?.getQueryParameter("to")?.removePrefix("@")
-            val amount = uri?.getQueryParameter("amount")?.toDoubleOrNull()
-            val note = uri?.getQueryParameter("note")
+            val recipient = uri?.getQueryParameter("to")?.removePrefix("@")?.trim()?.take(64)
+            val rawAmount = uri?.getQueryParameter("amount")
+            val amount = if (!rawAmount.isNullOrBlank()) {
+                val parsedVnd = MoneyValidator.parsePositiveAmountString(rawAmount, "VND")?.toDouble()
+                val parsedUsd = MoneyValidator.parsePositiveAmountString(rawAmount, "USD")?.toDouble()
+                val valid = parsedVnd ?: parsedUsd
+                if (valid == null) {
+                    Toast.makeText(requireContext(), getString(com.financier.app.R.string.error_invalid_amount, "VND/USD"), Toast.LENGTH_SHORT).show()
+                    binding.barcodeScanner.postDelayed({
+                        if (_binding != null) binding.barcodeScanner.resume()
+                    }, 2000)
+                    return
+                }
+                valid
+            } else {
+                null
+            }
+            val note = uri?.getQueryParameter("note")?.take(200)
 
             val sheet = P2PTransferBottomSheet.newInstance(
                 initialRecipient = recipient,
@@ -112,7 +135,7 @@ class QrScanFragment : Fragment() {
     }
 
     private fun showResultBottomSheet(data: VietQrParser.VietQrData) {
-        val dialog = BottomSheetDialog(requireContext())
+        val dialog = ScreenSecurityHelper.secure(BottomSheetDialog(requireContext()))
         val sheetBinding = LayoutQrResultBottomSheetBinding.inflate(layoutInflater)
         dialog.setContentView(sheetBinding.root)
 
@@ -122,7 +145,7 @@ class QrScanFragment : Fragment() {
         sheetBinding.tvAccountNumber.text = "Số tài khoản: ${data.accountNumber ?: "N/A"}"
 
         val amountVal = data.amount ?: 0.0
-        sheetBinding.tvQrAmount.text = CurrencyFormatter.format(amountVal, "VND")
+        sheetBinding.tvQrAmount.text = CurrencyFormatter.format(amountVal, data.currency)
         sheetBinding.tvQrNote.text = data.description ?: "Không có nội dung"
 
         sheetBinding.btnOpenBank.setOnClickListener {

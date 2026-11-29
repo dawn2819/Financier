@@ -9,10 +9,13 @@ import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.setupWithNavController
 import com.financier.app.common.AppAudio
 import com.financier.app.common.AppThemePreferences
+import com.financier.app.common.DeviceEnvironmentAdvisor
 import com.financier.app.common.LocaleHelper
+import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
 import com.financier.app.data.news.DailyNewsScheduler
+import com.financier.app.data.news.NewsUrlPolicy
 import com.financier.app.databinding.ActivityMainBinding
 import com.financier.app.ui.auth.LoginActivity
 import com.financier.app.ui.news.ArticleReaderActivity
@@ -31,30 +34,40 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
+        ScreenSecurityHelper.applySecureWindow(this)
         AppThemePreferences.apply(this)
-
         requestHighRefreshRate()
 
-        // Kiểm tra session và yêu cầu xác thực lại nếu chạy nền >= 3 phút
-        if (!SessionManager.isLoggedIn(this) || SessionManager.requiresReauthentication(this)) {
-            val intent = Intent(this, LoginActivity::class.java).apply {
-                if (SessionManager.requiresReauthentication(this@MainActivity)) {
-                    putExtra("require_authentication", true)
-                }
-                this@MainActivity.intent?.extras?.let { putExtras(it) }
-            }
-            startActivity(intent)
-            finish()
+        if (!SessionManager.isSessionUnlocked(this)) {
+            redirectToLogin()
             return
         }
 
         val userId = SessionManager.getUserId(this)
         lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(this@MainActivity)
-            val settings = db.settingsDao().getSettingsByUser(userId)
-            withContext(Dispatchers.Main) {
-                AppThemePreferences.apply(this@MainActivity, settings?.darkMode)
+            try {
+                val db = AppDatabase.getDatabase(this@MainActivity)
+                val user = db.userDao().getUserById(userId)
+                if (user == null ||
+                    SessionManager.revokeDemoSessionIfInvalid(this@MainActivity, user.role, user.passwordHash)
+                ) {
+                    SessionManager.clearSession(this@MainActivity)
+                    withContext(Dispatchers.Main) {
+                        FinanceWidgetProvider.updateAll(this@MainActivity)
+                        redirectToLogin(forwardExtras = false)
+                    }
+                    return@launch
+                }
+                val settings = db.settingsDao().getSettingsByUser(userId)
+                withContext(Dispatchers.Main) {
+                    AppThemePreferences.apply(this@MainActivity, settings?.darkMode)
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    SessionManager.lockSession(this@MainActivity)
+                    FinanceWidgetProvider.updateAll(this@MainActivity)
+                    redirectToLogin(forwardExtras = false)
+                }
             }
         }
 
@@ -63,26 +76,47 @@ class MainActivity : AppCompatActivity() {
 
         setupNavigation()
         DailyNewsScheduler.scheduleDaily8AM(this)
+
+        if (DeviceEnvironmentAdvisor.assess(this).level == DeviceEnvironmentAdvisor.AdvisoryLevel.ROOT_SUSPECTED) {
+            android.widget.Toast.makeText(this, R.string.device_env_root_toast, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun redirectToLogin(forwardExtras: Boolean = true) {
+        val loginIntent = Intent(this, LoginActivity::class.java).apply {
+            if (SessionManager.isLoggedIn(this@MainActivity)) {
+                SessionManager.lockSession(this@MainActivity)
+                putExtra("require_authentication", true)
+                if (forwardExtras) {
+                    val navTarget = this@MainActivity.intent?.getStringExtra("navigate_to")
+                    if (navTarget != null) {
+                        putExtra("navigate_to", navTarget)
+                        if (navTarget == "article_reader") {
+                            val url = this@MainActivity.intent?.getStringExtra("article_url")
+                            if (NewsUrlPolicy.isAllowedArticleUrl(url)) {
+                                putExtra("article_url", url)
+                                putExtra("article_title", this@MainActivity.intent?.getStringExtra("article_title")?.take(200))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        startActivity(loginIntent)
+        finish()
     }
 
     private fun requestHighRefreshRate() {
         try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                val display = this.display
-                val modes = display?.supportedModes
-                val maxRefreshRateMode = modes?.maxByOrNull { it.refreshRate }
-                if (maxRefreshRateMode != null) {
-                    val params = window.attributes
-                    params.preferredDisplayModeId = maxRefreshRateMode.modeId
-                    window.attributes = params
-                }
-            } else {
+            val display = this.display
+            val modes = display?.supportedModes
+            val maxRefreshRateMode = modes?.maxByOrNull { it.refreshRate }
+            if (maxRefreshRateMode != null) {
                 val params = window.attributes
-                params.preferredRefreshRate = 120f
+                params.preferredDisplayModeId = maxRefreshRateMode.modeId
                 window.attributes = params
             }
-        } catch (e: Exception) {
-            // Avoid crash if display modes are not accessible
+        } catch (_: Exception) {
         }
     }
 
@@ -105,6 +139,10 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (!SessionManager.isSessionUnlocked(this)) {
+            redirectToLogin()
+            return
+        }
         handleNavigationIntent(intent)
     }
 
@@ -117,66 +155,59 @@ class MainActivity : AppCompatActivity() {
         when (navTarget) {
             "article_reader" -> {
                 val url = targetIntent.getStringExtra("article_url")
-                val title = targetIntent.getStringExtra("article_title")
-                val source = targetIntent.getStringExtra("article_source")
-                if (!url.isNullOrBlank()) {
-                    ArticleReaderActivity.open(this, url, title.orEmpty().ifEmpty { "Tin tức" }, source.orEmpty().ifEmpty { "Tin tức" })
+                val title = targetIntent.getStringExtra("article_title").orEmpty().take(200)
+                if (NewsUrlPolicy.isAllowedArticleUrl(url)) {
+                    ArticleReaderActivity.open(
+                        this,
+                        url!!,
+                        title.ifEmpty { "Tin tức" },
+                        NewsUrlPolicy.trustedSourceLabel(url)
+                    )
                 } else {
                     navController.navigate(R.id.financialNewsFeedFragment)
                 }
             }
-            "news" -> {
-                navController.navigate(R.id.financialNewsFeedFragment)
-            }
-            "bills" -> {
-                navController.navigate(R.id.billsHubFragment)
-            }
-            "services" -> {
-                navController.navigate(R.id.servicesHubFragment)
-            }
-            "receive_money" -> {
-                navController.navigate(R.id.receiveMoneyFragment)
-            }
-            "entertainment" -> {
-                navController.navigate(R.id.entertainmentHubFragment)
-            }
+            "news" -> navController.navigate(R.id.financialNewsFeedFragment)
+            "bills" -> navController.navigate(R.id.billsHubFragment)
+            "services" -> navController.navigate(R.id.servicesHubFragment)
+            "receive_money" -> navController.navigate(R.id.receiveMoneyFragment)
+            "entertainment" -> navController.navigate(R.id.entertainmentHubFragment)
         }
+        // Consume navigation extras once so they cannot replay after lock/unlock.
+        setIntent(Intent())
     }
 
     private val inactivityHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val inactivityRunnable = Runnable {
         if (SessionManager.isLoggedIn(this)) {
-            SessionManager.markBackgrounded(this)
-            val intent = Intent(this, LoginActivity::class.java).apply {
+            SessionManager.lockSession(this)
+            FinanceWidgetProvider.updateAll(this)
+            val loginIntent = Intent(this, LoginActivity::class.java).apply {
                 putExtra("require_authentication", true)
-                this@MainActivity.intent?.extras?.let { putExtras(it) }
             }
-            startActivity(intent)
+            startActivity(loginIntent)
             finish()
         }
     }
 
     override fun onUserInteraction() {
         super.onUserInteraction()
+        SessionManager.recordUserActivity(this)
         resetInactivityTimer()
     }
 
     private fun resetInactivityTimer() {
         inactivityHandler.removeCallbacks(inactivityRunnable)
-        if (SessionManager.isLoggedIn(this)) {
+        if (SessionManager.isSessionUnlocked(this)) {
             inactivityHandler.postDelayed(inactivityRunnable, SessionManager.REAUTHENTICATION_TIMEOUT_MS)
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (SessionManager.isLoggedIn(this) && SessionManager.requiresReauthentication(this)) {
-            val intent = Intent(this, LoginActivity::class.java).apply {
-                putExtra("require_authentication", true)
-                this@MainActivity.intent?.extras?.let { putExtras(it) }
-            }
-            startActivity(intent)
-            finish()
+        if (!SessionManager.isSessionUnlocked(this)) {
+            FinanceWidgetProvider.updateAll(this)
+            redirectToLogin(forwardExtras = false)
             return
         }
         SessionManager.clearBackgroundedAt(this)

@@ -33,15 +33,17 @@ class BudgetFragment : Fragment() {
         setupRecyclerView()
         setupClickListeners()
         observeData()
+
+        parentFragmentManager.setFragmentResultListener("financier_ledger_changed", viewLifecycleOwner) { _, _ ->
+            viewModel.loadBudgets()
+        }
     }
 
     private fun setupRecyclerView() {
         adapter = BudgetAdapter(onDeleteClick = { item ->
-            val categoryName = com.financier.app.ui.transactions.TransactionAdapter
-                .getCategoryInfo(requireContext(), item.budget.category).second
             MaterialAlertDialogBuilder(requireContext())
                 .setTitle(com.financier.app.R.string.delete_budget_title)
-                .setMessage(getString(com.financier.app.R.string.delete_budget_message, categoryName))
+                .setMessage(getString(com.financier.app.R.string.delete_budget_message, item.categoryDisplayName))
                 .setPositiveButton(com.financier.app.R.string.delete) { _, _ -> viewModel.deleteBudget(item.budget) }
                 .setNegativeButton(com.financier.app.R.string.cancel, null)
                 .show()
@@ -55,8 +57,8 @@ class BudgetFragment : Fragment() {
         binding.btnNextMonth.setOnClickListener { viewModel.nextMonth() }
 
         binding.btnAddBudget.setOnClickListener {
-            AddBudgetDialog { category, limit ->
-                viewModel.addBudget(category, limit)
+            AddBudgetDialog(currency = currentCurrency) { categoryCode, categoryId, limit ->
+                viewModel.addBudget(categoryCode, categoryId, limit)
             }.show(parentFragmentManager, "add_budget")
         }
     }
@@ -93,10 +95,10 @@ class BudgetFragment : Fragment() {
 
         viewModel.overallPercentage.observe(viewLifecycleOwner) { pct ->
             val percent = pct ?: 0
-            binding.progressOverall.progress = percent
+            binding.progressOverall.progress = percent.coerceIn(0, 100)
             val stateColor = when {
-                percent >= 90 -> com.financier.app.R.color.error
-                percent >= 70 -> com.financier.app.R.color.warning
+                percent >= 100 -> com.financier.app.R.color.error
+                percent >= 80 -> com.financier.app.R.color.warning
                 else -> com.financier.app.R.color.finance_income
             }
             binding.progressOverall.setIndicatorColor(resources.getColor(stateColor, null))

@@ -1,14 +1,19 @@
 package com.financier.app.ui.transactions
 
+import android.app.Dialog
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
 import com.financier.app.R
+import com.financier.app.common.CategoryCatalog
 import com.financier.app.common.CurrencyFormatter
 import com.financier.app.common.DateFormatter
+import com.financier.app.common.ScreenSecurityHelper
+import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
+import com.financier.app.data.local.entity.CategoryEntity
 import com.financier.app.databinding.BottomsheetTransactionDetailsBinding
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +44,9 @@ class TransactionDetailsBottomSheet : BottomSheetDialogFragment() {
         transactionId = arguments?.getLong(ARG_TX_ID) ?: -1L
     }
 
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
+        ScreenSecurityHelper.secure(super.onCreateDialog(savedInstanceState))
+
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
     ): View {
@@ -65,20 +73,28 @@ class TransactionDetailsBottomSheet : BottomSheetDialogFragment() {
         val db = AppDatabase.getDatabase(requireContext())
         lifecycleScope.launch(Dispatchers.IO) {
             val userId = withContext(Dispatchers.Main) {
-                com.financier.app.common.SessionManager.getUserId(requireContext())
+                SessionManager.getUserId(requireContext())
             }
-            val txEntity = db.transactionDao().getAllTransactionsSync(userId).firstOrNull { it.id == transactionId }
+            val txEntity = db.transactionDao().getTransactionByIdForUser(transactionId, userId)
             if (txEntity == null) {
-                withContext(Dispatchers.Main) { dismiss() }
+                withContext(Dispatchers.Main) { if (isAdded) dismiss() }
                 return@launch
             }
 
-            val account = db.financialAccountDao().getAccountById(txEntity.accountId)
+            val account = db.financialAccountDao().getAccountByIdForUser(txEntity.accountId, userId)
             val settings = db.settingsDao().getSettingsByUser(userId)
             val targetCurrency = settings?.currency ?: "VND"
+            val categories = db.categoryDao().getCategoriesForUserSync(userId)
 
             withContext(Dispatchers.Main) {
-                bindDetails(txEntity, account?.name ?: "Tài khoản", account?.currency ?: "VND", targetCurrency)
+                if (!isAdded || _binding == null) return@withContext
+                bindDetails(
+                    tx = txEntity,
+                    accountName = account?.name ?: "Tài khoản",
+                    accountCurrency = account?.currency ?: "VND",
+                    targetCurrency = targetCurrency,
+                    categories = categories
+                )
             }
         }
     }
@@ -87,7 +103,8 @@ class TransactionDetailsBottomSheet : BottomSheetDialogFragment() {
         tx: com.financier.app.data.local.entity.TransactionEntity,
         accountName: String,
         accountCurrency: String,
-        targetCurrency: String
+        targetCurrency: String,
+        categories: List<CategoryEntity>
     ) {
         val isIncome = tx.type == "INCOME"
         val prefix = if (isIncome) "+" else "-"
@@ -109,9 +126,20 @@ class TransactionDetailsBottomSheet : BottomSheetDialogFragment() {
             binding.tvDetailConvertedAmount.visibility = View.GONE
         }
 
-        // Bind other fields
-        val (_, categoryName, _) = TransactionAdapter.getCategoryInfo(requireContext(), tx.category)
-        binding.tvDetailCategory.text = categoryName
+        // Bind other fields using dynamic CategoryEntity resolution
+        val appearance = CategoryCatalog.resolveAppearance(
+            context = requireContext(),
+            categoryId = tx.categoryId,
+            code = tx.category,
+            type = tx.type,
+            categoriesById = categories.associateBy { it.id },
+            categoriesByTypeAndCode = CategoryCatalog.indexByTypeAndCode(categories)
+        )
+        binding.tvDetailCategory.text = if (appearance.isArchived) {
+            "${appearance.displayName} (${getString(R.string.category_archived_tag)})"
+        } else {
+            appearance.displayName
+        }
         binding.tvDetailNote.text = tx.note.ifEmpty { "Không có" }
         binding.tvDetailAccount.text = accountName
         binding.tvDetailTime.text = "${DateFormatter.formatTime(tx.dateMs)} • ${DateFormatter.formatDate(tx.dateMs)}"

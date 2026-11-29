@@ -15,20 +15,16 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.financier.app.R
 import com.financier.app.common.AppAudio
-import com.financier.app.common.CurrencyFormatter
+import com.financier.app.common.AuthVault
+import com.financier.app.common.SecureStorageException
+import com.financier.app.common.SecurityUtils
 import com.financier.app.common.SessionManager
-import com.financier.app.data.local.AppDatabase
-import com.financier.app.data.local.entity.TransactionEntity
 import com.financier.app.databinding.FragmentEntertainmentHubBinding
 import com.financier.app.databinding.ItemCheckinDayBinding
 import com.google.android.material.card.MaterialCardView
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -42,14 +38,14 @@ class EntertainmentHubFragment : Fragment() {
     private var isSpinning = false
     private var currentWheelRotation = 0f
 
-    // Wheel prizes in order (6 segments)
+    // Wheel prizes in order (6 segments) — simulated rewards only, never alters real ledger.
     private val wheelPrizes = listOf(
-        WheelPrize("10.000 ₫", 10000.0, false, "Thưởng tiền mặt 10.000 ₫"),
-        WheelPrize("Voucher EVN 50K", 50000.0, true, "Voucher giảm 50K hóa đơn tiền điện"),
+        WheelPrize("100 điểm thưởng", 100.0, false, "Nhận 100 điểm thưởng mô phỏng Financier"),
+        WheelPrize("Voucher EVN 50K", 50000.0, true, "Voucher giảm 50K hóa đơn tiền điện (mô phỏng)"),
         WheelPrize("Chúc bạn may mắn lần sau", 0.0, false, "Chúc bạn may mắn vào ngày mai nhé!"),
-        WheelPrize("50.000 ₫", 50000.0, false, "Thưởng tiền mặt 50.000 ₫ vào tài khoản!"),
-        WheelPrize("Voucher Highlands 30K", 30000.0, true, "Voucher giảm 30K thanh toán Highlands"),
-        WheelPrize("100.000 ₫", 100000.0, false, "Đại thắng 100.000 ₫ vào tài khoản!")
+        WheelPrize("500 điểm thưởng", 500.0, false, "Nhận 500 điểm thưởng mô phỏng Financier!"),
+        WheelPrize("Voucher Highlands 30K", 30000.0, true, "Voucher giảm 30K thanh toán Highlands (mô phỏng)"),
+        WheelPrize("1.000 điểm thưởng", 1000.0, false, "Đại thắng 1.000 điểm thưởng mô phỏng Financier!")
     )
 
     data class WheelPrize(
@@ -98,50 +94,87 @@ class EntertainmentHubFragment : Fragment() {
     // 1. DAILY CHECK-IN
     // -------------------------------------------------------------
     private fun setupCheckin() {
-        val prefs = requireContext().getSharedPreferences("financier_entertainment", Context.MODE_PRIVATE)
+        val ctx = requireContext()
+        runCatching { ctx.deleteSharedPreferences("financier_entertainment") }
+
         val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        val lastCheckinDate = prefs.getString("last_checkin_date", "")
-        val streak = prefs.getInt("checkin_streak", 0)
+        val userId = SessionManager.getUserId(ctx)
+        val initialState = if (SessionManager.isSessionUnlocked(ctx) && userId > 0L) {
+            try {
+                AuthVault.getCheckinState(ctx, userId)
+            } catch (_: SecureStorageException) {
+                AuthVault.CheckinState("", 0)
+            }
+        } else {
+            AuthVault.CheckinState("", 0)
+        }
 
-        val isCheckedToday = lastCheckinDate == todayStr
-
-        updateCheckinUI(streak, isCheckedToday)
+        updateCheckinUI(initialState.streak, initialState.lastDate == todayStr)
 
         binding.btnCheckinNow.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            if (isCheckedToday) {
-                Toast.makeText(requireContext(), "Bạn đã điểm danh hôm nay rồi!", Toast.LENGTH_SHORT).show()
+            AppAudio.playClick(ctx)
+            val activeUserId = SessionManager.getUserId(ctx)
+            if (!SessionManager.isSessionUnlocked(ctx) || activeUserId <= 0L) {
+                Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
-            val newStreak = if (streak >= 7) 1 else streak + 1
-            prefs.edit()
-                .putString("last_checkin_date", todayStr)
-                .putInt("checkin_streak", newStreak)
-                .apply()
+            val currentState = try {
+                AuthVault.getCheckinState(ctx, activeUserId)
+            } catch (_: SecureStorageException) {
+                Toast.makeText(ctx, R.string.keystore_unavailable_error, Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            if (currentState.lastDate == todayStr) {
+                Toast.makeText(ctx, "Bạn đã điểm danh hôm nay rồi!", Toast.LENGTH_SHORT).show()
+                updateCheckinUI(currentState.streak, true)
+                return@setOnClickListener
+            }
 
-            rewardCash(10000.0, "Điểm danh hàng ngày (+10K)")
+            val newStreak = if (currentState.streak >= 7) 1 else currentState.streak + 1
+            val pointsGain = if (newStreak == 7) 500L else 100L
+            try {
+                val rewardOutcome = AuthVault.applySimulatedRewardEvent(
+                    context = ctx,
+                    userId = activeUserId,
+                    eventId = "checkin_$todayStr",
+                    pointsDelta = pointsGain,
+                    isSpin = false,
+                    todayDate = todayStr
+                )
+                AuthVault.saveCheckinState(ctx, activeUserId, todayStr, newStreak)
+                val totalPoints = (rewardOutcome as? AuthVault.SimulatedRewardOutcome.Awarded)?.totalPoints
+                    ?: AuthVault.getSimulatedRewards(ctx, activeUserId, todayStr).points
+                updateCheckinUI(newStreak, true, totalPoints)
 
-            updateCheckinUI(newStreak, true)
-
-            AlertDialog.Builder(requireContext())
-                .setTitle("🎉 Điểm danh thành công!")
-                .setMessage("Chúc mừng bạn đã nhận được +10.000 ₫ vào ví chính.\nChuỗi hiện tại: $newStreak ngày.")
-                .setPositiveButton("Tuyệt vời", null)
-                .show()
+                AlertDialog.Builder(ctx)
+                    .setTitle("🎉 Điểm danh thành công!")
+                    .setMessage("Chúc mừng bạn đã nhận được +$pointsGain điểm thưởng mô phỏng (không ghi vào sổ thu/chi).\nChuỗi hiện tại: $newStreak ngày · Tổng điểm: $totalPoints điểm.")
+                    .setPositiveButton("Tuyệt vời", null)
+                    .show()
+            } catch (_: SecureStorageException) {
+                Toast.makeText(ctx, R.string.keystore_unavailable_error, Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
         }
     }
 
-    private fun updateCheckinUI(streak: Int, isCheckedToday: Boolean) {
+    private fun updateCheckinUI(streak: Int, isCheckedToday: Boolean, simulatedPoints: Long? = null) {
+        val ctx = requireContext()
         val displayStreak = if (streak == 0) 1 else streak
-        binding.tvStreakCount.text = "Chuỗi $displayStreak ngày"
+        val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val pts = simulatedPoints ?: runCatching {
+            val uid = SessionManager.getUserId(ctx)
+            if (uid > 0L) AuthVault.getSimulatedRewards(ctx, uid, todayStr).points else 0L
+        }.getOrDefault(0L)
+        binding.tvStreakCount.text = "Chuỗi $displayStreak ngày · $pts điểm"
 
         if (isCheckedToday) {
             binding.btnCheckinNow.isEnabled = false
-            binding.btnCheckinNow.text = "✓ Đã điểm danh hôm nay (+10.000 ₫)"
+            binding.btnCheckinNow.text = "✓ Đã điểm danh hôm nay"
         } else {
             binding.btnCheckinNow.isEnabled = true
-            binding.btnCheckinNow.text = "Điểm danh hôm nay (+10.000 ₫)"
+            binding.btnCheckinNow.text = "Điểm danh hôm nay (+điểm mô phỏng)"
         }
 
         // Update day items
@@ -162,7 +195,7 @@ class EntertainmentHubFragment : Fragment() {
             val tvReward = dayRoot.findViewById<TextView>(R.id.tv_day_reward)
 
             tvLabel.text = "N$dayIndex"
-            tvReward.text = if (dayIndex == 7) "+50K" else "+10K"
+            tvReward.text = if (dayIndex == 7) "+500đ*" else "+100đ*"
 
             if (dayIndex <= streak) {
                 cardCircle.setCardBackgroundColor(ContextCompat.getColor(requireContext(), R.color.primary))
@@ -182,12 +215,33 @@ class EntertainmentHubFragment : Fragment() {
     private fun setupLuckyWheel() {
         binding.btnSpinWheel.setOnClickListener {
             if (isSpinning) return@setOnClickListener
-            AppAudio.playClick(requireContext())
-            spinWheel()
+            val ctx = requireContext()
+            val uid = SessionManager.getUserId(ctx)
+            if (!SessionManager.isSessionUnlocked(ctx) || uid <= 0L) {
+                Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+            val state = try {
+                AuthVault.getSimulatedRewards(ctx, uid, todayStr)
+            } catch (_: SecureStorageException) {
+                Toast.makeText(ctx, R.string.keystore_unavailable_error, Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            if (state.spinsToday >= AuthVault.MAX_DAILY_SIMULATED_SPINS) {
+                Toast.makeText(
+                    ctx,
+                    getString(R.string.lucky_wheel_daily_limit, AuthVault.MAX_DAILY_SIMULATED_SPINS),
+                    Toast.LENGTH_LONG
+                ).show()
+                return@setOnClickListener
+            }
+            AppAudio.playClick(ctx)
+            spinWheel(uid, todayStr)
         }
     }
 
-    private fun spinWheel() {
+    private fun spinWheel(expectedUserId: Long, todayStr: String) {
         isSpinning = true
         binding.btnSpinWheel.isEnabled = false
 
@@ -195,9 +249,6 @@ class EntertainmentHubFragment : Fragment() {
         val targetIndex = Random.nextInt(wheelPrizes.size)
         val selectedPrize = wheelPrizes[targetIndex]
 
-        // Each segment is 60 degrees.
-        // Pointer is at the top (270 or 90 depending on coordinate).
-        // Let's compute angle offset for segment targetIndex
         val segmentAngle = 360f / wheelPrizes.size
         val extraRounds = 360f * 6
         val targetAngle = extraRounds + (360f - (targetIndex * segmentAngle + segmentAngle / 2f))
@@ -215,31 +266,63 @@ class EntertainmentHubFragment : Fragment() {
             override fun onAnimationEnd(animation: Animator) {
                 currentWheelRotation = (currentWheelRotation + targetAngle) % 360f
                 isSpinning = false
-                if (!isAdded) return
+                if (!isAdded || _binding == null) return
                 binding.btnSpinWheel.isEnabled = true
 
-                handlePrizeWon(selectedPrize)
+                handlePrizeWon(selectedPrize, expectedUserId, todayStr)
             }
         })
 
         animator.start()
     }
 
-    private fun handlePrizeWon(prize: WheelPrize) {
-        AppAudio.playClick(requireContext())
-        binding.tvWheelResult.text = "Kết quả: ${prize.name}"
+    private fun handlePrizeWon(prize: WheelPrize, expectedUserId: Long, todayStr: String) {
+        val ctx = requireContext()
+        if (!SessionManager.isSessionUnlocked(ctx) || SessionManager.getUserId(ctx) != expectedUserId) {
+            return
+        }
+        AppAudio.playClick(ctx)
+        val pointsDelta = if (!prize.isVoucher) prize.amount.toLong().coerceAtLeast(0L) else 0L
+        val eventId = "wheel_${todayStr}_${SecurityUtils.generateRandomTokenHex(8)}"
+        val outcome = try {
+            AuthVault.applySimulatedRewardEvent(
+                context = ctx,
+                userId = expectedUserId,
+                eventId = eventId,
+                pointsDelta = pointsDelta,
+                isSpin = true,
+                todayDate = todayStr
+            )
+        } catch (_: SecureStorageException) {
+            Toast.makeText(ctx, R.string.keystore_unavailable_error, Toast.LENGTH_LONG).show()
+            return
+        }
 
-        if (prize.amount > 0 && !prize.isVoucher) {
-            rewardCash(prize.amount, "Thưởng Vòng Quay May Mắn")
-        } else if (prize.isVoucher) {
+        if (outcome is AuthVault.SimulatedRewardOutcome.DailyLimitReached) {
+            Toast.makeText(
+                ctx,
+                getString(R.string.lucky_wheel_daily_limit, AuthVault.MAX_DAILY_SIMULATED_SPINS),
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        binding.tvWheelResult.text = "Kết quả: ${prize.name}"
+        if (outcome is AuthVault.SimulatedRewardOutcome.Awarded) {
+            val checkinState = runCatching { AuthVault.getCheckinState(ctx, expectedUserId) }
+                .getOrDefault(AuthVault.CheckinState("", 0))
+            updateCheckinUI(checkinState.streak, checkinState.lastDate == todayStr, outcome.totalPoints)
+        }
+
+        if (prize.isVoucher) {
             val newVoucher = VoucherItem(prize.name, prize.description, "WHEEL" + Random.nextInt(1000, 9999))
             userVouchers.add(0, newVoucher)
             renderVouchers()
         }
 
-        AlertDialog.Builder(requireContext())
+        AlertDialog.Builder(ctx)
             .setTitle(if (prize.amount > 0 || prize.isVoucher) "🎁 Chúc Mừng Bạn!" else "May Mắn Lần Sau")
-            .setMessage("${prize.description}\n\nCảm ơn bạn đã tham gia cùng Financier!")
+            .setMessage("${prize.description}\n\n(Điểm thưởng và quà trò chơi mang tính mô phỏng, không làm thay đổi số dư thật.)")
             .setPositiveButton("Tuyệt vời", null)
             .show()
     }
@@ -316,28 +399,6 @@ class EntertainmentHubFragment : Fragment() {
             }
 
             binding.containerVouchers.addView(itemView)
-        }
-    }
-
-    // Helper: Reward cash into primary account
-    private fun rewardCash(amount: Double, note: String) {
-        val userId = SessionManager.getUserId(requireContext())
-        lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(requireContext())
-            val accounts = db.financialAccountDao().getAccountsByUserSync(userId)
-            val primary = accounts.firstOrNull() ?: return@launch
-
-            db.transactionDao().insertTransaction(
-                TransactionEntity(
-                    userId = userId,
-                    accountId = primary.id,
-                    amount = amount,
-                    type = "INCOME",
-                    category = "income",
-                    note = note,
-                    dateMs = System.currentTimeMillis()
-                )
-            )
         }
     }
 

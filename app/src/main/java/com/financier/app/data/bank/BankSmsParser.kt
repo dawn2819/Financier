@@ -1,11 +1,15 @@
 package com.financier.app.data.bank
 
+import com.financier.app.common.MoneyValidator
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.SimpleDateFormat
 import java.util.Locale
 
 data class ParsedBankTransaction(
     val amount: Double,
     val type: String, // "INCOME" | "EXPENSE"
+    val currency: String = "VND", // "VND" | "USD"
     val note: String,
     val dateMs: Long,
     val bankName: String
@@ -24,9 +28,16 @@ object BankSmsParser {
         Regex("(^|[^A-Z0-9])(TPB|TPBANK)([^A-Z0-9]|$)")
     )
 
+    // Matches signed delta with explicit currency indicator to reject phone numbers/dates/ambiguous bare integers.
+    private val SIGNED_AMOUNT_REGEX = Regex(
+        """(?:([+-])\s*\$\s*([\d,\.]+)(?![A-Za-z0-9]))|(?:([+-])\s*([\d,\.]+)\s*(USD|usd|VND|VNĐ|vnd|vnđ|đ|Đ|d|D)(?![A-Za-z0-9]))"""
+    )
+
     fun parse(sender: String, body: String): ParsedBankTransaction? {
-        val cleanBody = body.replace("\n", " ").trim()
-        val normalizedSender = sender.uppercase()
+        if (!isBankSender(sender)) return null
+        val cleanBody = body.replace("\r\n", " ").replace("\n", " ").trim()
+        if (cleanBody.isEmpty()) return null
+        val normalizedSender = sender.uppercase(Locale.ROOT)
 
         // 1. Detect Bank
         val bankName = when {
@@ -39,17 +50,22 @@ object BankSmsParser {
             normalizedSender.contains("AGR") || normalizedSender.contains("AGRIBANK") -> "Agribank"
             normalizedSender.contains("VTB") || normalizedSender.contains("VIETINBANK") -> "VietinBank"
             normalizedSender.contains("TPB") || normalizedSender.contains("TPBANK") -> "TPBank"
-            else -> "Bank"
+            else -> return null
         }
 
-        // 2. Extract amount and type
-        // Vietnamese SMS alerts format: +150,000 VND or -50.000đ or GD +100,000VND
-        val amountRegex = Regex("([+-])\\s*([\\d,\\.]+)\\s*(?:VND|vnd|Vnd|đ|d|\\$)?")
-        val amountMatch = amountRegex.find(cleanBody) ?: return null
+        // 2. Extract sign, currency, and exact decimal amount
+        val amountMatch = SIGNED_AMOUNT_REGEX.find(cleanBody) ?: return null
+        val isDollarPrefix = amountMatch.groupValues[1].isNotEmpty()
+        val sign = if (isDollarPrefix) amountMatch.groupValues[1] else amountMatch.groupValues[3]
+        val rawNumber = if (isDollarPrefix) amountMatch.groupValues[2] else amountMatch.groupValues[4]
+        val currency = when {
+            isDollarPrefix || amountMatch.groupValues[5].equals("USD", ignoreCase = true) -> "USD"
+            else -> "VND"
+        }
 
-        val sign = amountMatch.groupValues[1]
-        val amountStr = amountMatch.groupValues[2].replace(",", "").replace(".", "")
-        val amount = amountStr.toDoubleOrNull() ?: return null
+        val parsedDecimal = parseStrictBankAmount(rawNumber, currency) ?: return null
+        val check = MoneyValidator.validatePositiveAmount(parsedDecimal.toDouble(), currency)
+        if (check !is MoneyValidator.ValidationResult.Valid) return null
         val type = if (sign == "+") "INCOME" else "EXPENSE"
 
         // 3. Extract description
@@ -62,7 +78,6 @@ object BankSmsParser {
                 break
             }
         }
-
         if (note.isEmpty()) {
             note = "Giao dịch qua SMS ngân hàng $bankName"
         }
@@ -91,15 +106,79 @@ object BankSmsParser {
                         dateMs = cal.timeInMillis
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            }
         }
 
-        return ParsedBankTransaction(amount, type, note, dateMs, bankName)
+        return ParsedBankTransaction(
+            amount = check.decimal.toDouble(),
+            type = type,
+            currency = currency,
+            note = note.take(200),
+            dateMs = dateMs,
+            bankName = bankName
+        )
     }
 
-    // Helper to check if a sender represents a bank
+    internal fun parseStrictBankAmount(rawToken: String, currency: String): BigDecimal? {
+        val token = rawToken.trim()
+        if (token.isEmpty() || token.length > 24) return null
+        if (!token.first().isDigit() || !token.last().isDigit()) return null
+        if (token.contains("..") || token.contains(",,") || token.contains(".,") || token.contains(",.")) return null
+
+        val hasComma = token.contains(',')
+        val hasDot = token.contains('.')
+
+        val normalized = when {
+            hasComma && hasDot -> {
+                val lastComma = token.lastIndexOf(',')
+                val lastDot = token.lastIndexOf('.')
+                val decIdx = maxOf(lastComma, lastDot)
+                val decSep = token[decIdx]
+                val grpSep = if (decSep == '.') ',' else '.'
+                val intPart = token.substring(0, decIdx)
+                val fracPart = token.substring(decIdx + 1)
+                if (intPart.contains(decSep)) return null
+                if (!fracPart.matches(Regex("^\\d{1,2}$"))) return null
+                val grpRegex = Regex("^\\d{1,3}(${Regex.escape(grpSep.toString())}\\d{3})+$")
+                if (!intPart.matches(grpRegex)) return null
+                "${intPart.replace(grpSep.toString(), "")}.$fracPart"
+            }
+            hasComma -> {
+                when {
+                    token.matches(Regex("^\\d{1,3}(,\\d{3})+$")) -> token.replace(",", "")
+                    token.matches(Regex("^\\d+,\\d{1,2}$")) -> token.replace(',', '.')
+                    else -> return null
+                }
+            }
+            hasDot -> {
+                when {
+                    // Dot thousands grouping in VND (e.g. 150.000 VND); reject ambiguous 1.500 USD.
+                    currency == "VND" && token.matches(Regex("^\\d{1,3}(\\.\\d{3})+$")) -> token.replace(".", "")
+                    token.matches(Regex("^\\d+\\.\\d{1,2}$")) -> token
+                    else -> return null
+                }
+            }
+            else -> {
+                if (!token.matches(Regex("^\\d+$"))) return null
+                token
+            }
+        }
+
+        val bd = try {
+            BigDecimal(normalized).stripTrailingZeros()
+        } catch (_: NumberFormatException) {
+            return null
+        }
+
+        val allowedScale = MoneyValidator.scaleForCurrency(currency)
+        val actualScale = bd.scale().coerceAtLeast(0)
+        if (actualScale > allowedScale) return null
+        return bd.setScale(allowedScale, RoundingMode.UNNECESSARY)
+    }
+
     fun isBankSender(sender: String): Boolean {
-        val normalized = sender.uppercase()
+        val normalized = sender.uppercase(Locale.ROOT)
         return bankSenderPatterns.any { it.containsMatchIn(normalized) }
     }
 }

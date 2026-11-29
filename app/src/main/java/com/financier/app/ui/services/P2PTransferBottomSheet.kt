@@ -1,6 +1,6 @@
 package com.financier.app.ui.services
 
-import android.content.Context
+import android.app.Dialog
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -9,7 +9,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
-import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.biometric.BiometricManager
@@ -18,13 +17,20 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.financier.app.R
 import com.financier.app.common.AppAudio
+import com.financier.app.common.AuthVault
+import com.financier.app.common.BiometricCryptoManager
 import com.financier.app.common.CurrencyFormatter
+import com.financier.app.common.MoneyValidator
+import com.financier.app.common.ProfileAuthHelper
+import com.financier.app.common.ProfilePasswordVerifier
+import com.financier.app.common.ScreenSecurityHelper
+import com.financier.app.common.SecureStorageException
 import com.financier.app.common.SecurityUtils
 import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
 import com.financier.app.data.local.entity.FinancialAccountEntity
-import com.financier.app.data.local.entity.TransactionEntity
 import com.financier.app.data.local.entity.UserEntity
+import com.financier.app.data.repository.LedgerRepository
 import com.financier.app.databinding.BottomsheetP2pTransferBinding
 import com.financier.app.widget.FinanceWidgetProvider
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
@@ -44,7 +50,12 @@ class P2PTransferBottomSheet : BottomSheetDialogFragment() {
     private var selectedAccount: FinancialAccountEntity? = null
     private var validatedRecipient: UserEntity? = null
     private var currentUser: UserEntity? = null
+    private var isBiometricEnabledForProfile = false
+    private var activeClientRequestId: String = SecurityUtils.generateRandomTokenHex(16)
     private var recipientSearchJob: Job? = null
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
+        ScreenSecurityHelper.secure(super.onCreateDialog(savedInstanceState))
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -55,8 +66,18 @@ class P2PTransferBottomSheet : BottomSheetDialogFragment() {
         return binding.root
     }
 
+    override fun onStart() {
+        super.onStart()
+        ScreenSecurityHelper.applySecureFlags(dialog?.window)
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        if (!SessionManager.isSessionUnlocked(requireContext())) {
+            Toast.makeText(requireContext(), R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+            dismiss()
+            return
+        }
         loadData()
         setupListeners()
         applyInitialArguments()
@@ -72,8 +93,8 @@ class P2PTransferBottomSheet : BottomSheetDialogFragment() {
                 binding.etRecipient.setText(recipient)
                 debounceRecipientCheck(recipient)
             }
-            if (amount > 0.0) {
-                binding.etAmount.setText(amount.toLong().toString())
+            if (amount > 0.0 && amount.isFinite()) {
+                binding.etAmount.setText(java.math.BigDecimal.valueOf(amount).stripTrailingZeros().toPlainString())
             }
             if (!note.isNullOrBlank()) {
                 binding.etNote.setText(note)
@@ -82,21 +103,27 @@ class P2PTransferBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun loadData() {
-        val userId = SessionManager.getUserId(requireContext())
+        val ctx = requireContext()
+        val userId = SessionManager.getUserId(ctx)
+        if (!SessionManager.isSessionUnlocked(ctx) || userId <= 0L) {
+            dismiss()
+            return
+        }
         lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(requireContext())
+            val db = AppDatabase.getDatabase(ctx)
             currentUser = db.userDao().getUserById(userId)
+            isBiometricEnabledForProfile = db.settingsDao().getSettingsByUser(userId)?.biometricEnabled == true
             val accounts = db.financialAccountDao().getAccountsByUserSync(userId)
             val allTx = db.transactionDao().getAllTransactionsSync(userId)
 
             val balances = mutableMapOf<Long, Double>()
             accounts.forEach { acc ->
                 val txs = allTx.filter { it.accountId == acc.id }
-                val net = txs.sumOf { tx -> if (tx.type == "INCOME") tx.amount else -tx.amount }
-                balances[acc.id] = acc.initialBalance + net
+                balances[acc.id] = LedgerRepository.computeAccountBalance(acc, txs).toDouble()
             }
 
             withContext(Dispatchers.Main) {
+                if (!isAdded || _binding == null) return@withContext
                 senderAccounts = accounts
                 accountBalances.clear()
                 accountBalances.putAll(balances)
@@ -123,6 +150,7 @@ class P2PTransferBottomSheet : BottomSheetDialogFragment() {
         binding.spinnerSourceAccount.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 selectedAccount = senderAccounts[position]
+                activeClientRequestId = SecurityUtils.generateRandomTokenHex(16)
                 val bal = accountBalances[selectedAccount?.id] ?: 0.0
                 binding.tvSourceBalance.text = "Số dư khả dụng: ${CurrencyFormatter.format(bal, selectedAccount?.currency ?: "VND")}"
             }
@@ -138,20 +166,43 @@ class P2PTransferBottomSheet : BottomSheetDialogFragment() {
 
     private fun setupListeners() {
         // Quick amount chips
-        binding.chip50k.setOnClickListener { binding.etAmount.setText("50000") }
-        binding.chip100k.setOnClickListener { binding.etAmount.setText("100000") }
-        binding.chip200k.setOnClickListener { binding.etAmount.setText("200000") }
-        binding.chip500k.setOnClickListener { binding.etAmount.setText("500000") }
+        binding.chip50k.setOnClickListener {
+            activeClientRequestId = SecurityUtils.generateRandomTokenHex(16)
+            binding.etAmount.setText("50000")
+        }
+        binding.chip100k.setOnClickListener {
+            activeClientRequestId = SecurityUtils.generateRandomTokenHex(16)
+            binding.etAmount.setText("100000")
+        }
+        binding.chip200k.setOnClickListener {
+            activeClientRequestId = SecurityUtils.generateRandomTokenHex(16)
+            binding.etAmount.setText("200000")
+        }
+        binding.chip500k.setOnClickListener {
+            activeClientRequestId = SecurityUtils.generateRandomTokenHex(16)
+            binding.etAmount.setText("500000")
+        }
 
         // Recipient text watcher
         binding.etRecipient.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun afterTextChanged(s: Editable?) {
+                activeClientRequestId = SecurityUtils.generateRandomTokenHex(16)
                 val query = s?.toString()?.trim().orEmpty()
                 debounceRecipientCheck(query)
             }
         })
+
+        val resetRequestWatcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                activeClientRequestId = SecurityUtils.generateRandomTokenHex(16)
+            }
+        }
+        binding.etAmount.addTextChangedListener(resetRequestWatcher)
+        binding.etNote.addTextChangedListener(resetRequestWatcher)
 
         // Confirm transfer button
         binding.btnConfirmTransfer.setOnClickListener {
@@ -208,12 +259,17 @@ class P2PTransferBottomSheet : BottomSheetDialogFragment() {
         }
 
         val amountStr = binding.etAmount.text.toString().trim()
-        val amount = amountStr.toDoubleOrNull() ?: 0.0
-        if (amount <= 0) {
-            Toast.makeText(requireContext(), "Số tiền chuyển phải lớn hơn 0", Toast.LENGTH_SHORT).show()
+        val parsedAmount = MoneyValidator.parsePositiveAmountString(amountStr, account.currency)
+        if (parsedAmount == null) {
+            Toast.makeText(
+                requireContext(),
+                getString(R.string.error_invalid_amount, account.currency),
+                Toast.LENGTH_LONG
+            ).show()
             binding.etAmount.requestFocus()
             return
         }
+        val amount = parsedAmount.toDouble()
 
         val available = accountBalances[account.id] ?: 0.0
         if (amount > available) {
@@ -232,40 +288,113 @@ class P2PTransferBottomSheet : BottomSheetDialogFragment() {
         amount: Double,
         note: String
     ) {
-        val biometricManager = BiometricManager.from(requireContext())
-        val canAuth = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+        val ctx = requireContext()
+        val userId = SessionManager.getUserId(ctx)
+        val expectedToken = SessionManager.getSessionToken(ctx)
+        if (!SessionManager.isSessionUnlocked(ctx) || userId <= 0L || expectedToken.isBlank()) {
+            Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+            dismiss()
+            return
+        }
 
-        if (canAuth == BiometricManager.BIOMETRIC_SUCCESS) {
-            val executor = ContextCompat.getMainExecutor(requireContext())
-            val biometricPrompt = BiometricPrompt(
-                this,
-                executor,
-                object : BiometricPrompt.AuthenticationCallback() {
-                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                        super.onAuthenticationSucceeded(result)
-                        executeDoubleEntryTransfer(recipient, account, amount, note)
-                    }
+        val scope = AuthVault.profileLockoutScope(userId)
+        val remainingLockout = try {
+            AuthVault.getRemainingLockoutMs(ctx, scope)
+        } catch (_: SecureStorageException) {
+            Toast.makeText(ctx, R.string.keystore_unavailable_error, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (remainingLockout > 0L) {
+            Toast.makeText(ctx, ProfilePasswordVerifier.formatLockoutMessage(ctx, remainingLockout), Toast.LENGTH_LONG).show()
+            return
+        }
 
-                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                        super.onAuthenticationError(errorCode, errString)
-                        if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON || errorCode == BiometricPrompt.ERROR_USER_CANCELED) {
-                            showPasswordFallbackDialog(recipient, account, amount, note)
-                        } else {
-                            Toast.makeText(requireContext(), "Xác thực không thành công: $errString", Toast.LENGTH_SHORT).show()
+        if (!isBiometricEnabledForProfile || !BiometricCryptoManager.canUseStrongBiometric(ctx)) {
+            showPasswordFallbackDialog(recipient, account, amount, note, expectedToken)
+            return
+        }
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            val unlockState = BiometricCryptoManager.prepareUnlockCipher(ctx, userId)
+            if (unlockState is BiometricCryptoManager.UnlockCipherResult.Invalidated) {
+                val db = AppDatabase.getDatabase(ctx)
+                db.settingsDao().getSettingsByUser(userId)?.let {
+                    db.settingsDao().insertSettings(it.copy(biometricEnabled = false))
+                }
+                isBiometricEnabledForProfile = false
+            }
+
+            withContext(Dispatchers.Main) {
+                if (!isAdded || _binding == null) return@withContext
+                when (unlockState) {
+                    is BiometricCryptoManager.UnlockCipherResult.Ready -> {
+                        val executor = ContextCompat.getMainExecutor(ctx)
+                        val biometricPrompt = BiometricPrompt(
+                            this@P2PTransferBottomSheet,
+                            executor,
+                            object : BiometricPrompt.AuthenticationCallback() {
+                                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                    super.onAuthenticationSucceeded(result)
+                                    val cipher = result.cryptoObject?.cipher
+                                    if (!BiometricCryptoManager.verifyUnlockResult(ctx, userId, cipher)) {
+                                        val lockMs = runCatching {
+                                            AuthVault.recordFailedAttempt(ctx, scope)
+                                        }.getOrDefault(0L)
+                                        if (lockMs > 0L) {
+                                            Toast.makeText(ctx, ProfilePasswordVerifier.formatLockoutMessage(ctx, lockMs), Toast.LENGTH_LONG).show()
+                                        } else {
+                                            Toast.makeText(ctx, R.string.biometric_invalidated_notice, Toast.LENGTH_LONG).show()
+                                            showPasswordFallbackDialog(recipient, account, amount, note, expectedToken)
+                                        }
+                                        return
+                                    }
+                                    runCatching { AuthVault.resetAttempts(ctx, scope) }
+                                    executeDoubleEntryTransfer(recipient, account, amount, note, userId, expectedToken)
+                                }
+
+                                override fun onAuthenticationFailed() {
+                                    super.onAuthenticationFailed()
+                                    val lockMs = runCatching {
+                                        AuthVault.recordFailedAttempt(ctx, scope)
+                                    }.getOrDefault(0L)
+                                    if (lockMs > 0L) {
+                                        Toast.makeText(ctx, ProfilePasswordVerifier.formatLockoutMessage(ctx, lockMs), Toast.LENGTH_LONG).show()
+                                    }
+                                }
+
+                                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                                    super.onAuthenticationError(errorCode, errString)
+                                    if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
+                                        showPasswordFallbackDialog(recipient, account, amount, note, expectedToken)
+                                    } else if (errorCode != BiometricPrompt.ERROR_USER_CANCELED) {
+                                        Toast.makeText(ctx, errString, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        )
+
+                        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                            .setTitle(getString(R.string.p2p_confirm))
+                            .setSubtitle("${CurrencyFormatter.format(amount, account.currency)} → @${recipient.username} (${account.name})")
+                            .setNegativeButtonText(getString(R.string.p2p_use_password))
+                            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                            .build()
+
+                        try {
+                            biometricPrompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(unlockState.cipher))
+                        } catch (_: Exception) {
+                            showPasswordFallbackDialog(recipient, account, amount, note, expectedToken)
                         }
                     }
+                    BiometricCryptoManager.UnlockCipherResult.Invalidated -> {
+                        Toast.makeText(ctx, R.string.biometric_invalidated_notice, Toast.LENGTH_LONG).show()
+                        showPasswordFallbackDialog(recipient, account, amount, note, expectedToken)
+                    }
+                    BiometricCryptoManager.UnlockCipherResult.Unavailable -> {
+                        showPasswordFallbackDialog(recipient, account, amount, note, expectedToken)
+                    }
                 }
-            )
-
-            val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Xác thực chuyển tiền")
-                .setSubtitle("Chuyển ${CurrencyFormatter.format(amount, account.currency)} tới @${recipient.username}")
-                .setNegativeButtonText("Dùng mật khẩu")
-                .build()
-
-            biometricPrompt.authenticate(promptInfo)
-        } else {
-            showPasswordFallbackDialog(recipient, account, amount, note)
+            }
         }
     }
 
@@ -273,104 +402,117 @@ class P2PTransferBottomSheet : BottomSheetDialogFragment() {
         recipient: UserEntity,
         account: FinancialAccountEntity,
         amount: Double,
-        note: String
+        note: String,
+        expectedToken: String
     ) {
-        val input = EditText(requireContext()).apply {
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            hint = "Nhập mật khẩu tài khoản"
-        }
-
-        AlertDialog.Builder(requireContext())
-            .setTitle("Xác nhận mật khẩu")
-            .setMessage("Vui lòng nhập mật khẩu để xác nhận giao dịch chuyển ${CurrencyFormatter.format(amount, account.currency)}:")
-            .setView(input)
-            .setPositiveButton("Xác nhận") { _, _ ->
-                val enteredPw = input.text.toString().trim()
-                val user = currentUser
-                if (user != null && SecurityUtils.verifyPassword(enteredPw, user.passwordHash)) {
-                    executeDoubleEntryTransfer(recipient, account, amount, note)
-                } else {
-                    Toast.makeText(requireContext(), getString(R.string.error_invalid_credentials), Toast.LENGTH_SHORT).show()
+        val ctx = requireContext()
+        val userId = SessionManager.getUserId(ctx)
+        ProfileAuthHelper.promptOwnerPassword(
+            context = ctx,
+            lifecycleOwner = viewLifecycleOwner,
+            userId = userId,
+            title = getString(R.string.p2p_confirm),
+            message = "${CurrencyFormatter.format(amount, account.currency)} → @${recipient.username} (${account.name})",
+            positiveLabel = getString(R.string.p2p_confirm),
+            onVerified = { verifiedUser ->
+                if (isAdded && verifiedUser.id == userId) {
+                    executeDoubleEntryTransfer(recipient, account, amount, note, userId, expectedToken)
                 }
             }
-            .setNegativeButton("Hủy", null)
-            .show()
+        )
     }
 
     private fun executeDoubleEntryTransfer(
         recipient: UserEntity,
         account: FinancialAccountEntity,
         amount: Double,
-        note: String
+        note: String,
+        expectedUserId: Long,
+        expectedToken: String
     ) {
-        val currentUserId = SessionManager.getUserId(requireContext())
-        val sender = currentUser
+        val ctx = requireContext()
+        val requestId = activeClientRequestId
+        binding.btnConfirmTransfer.isEnabled = false
 
         lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(requireContext())
-            val timestamp = System.currentTimeMillis()
-
-            // 1. Debit sender's account
-            val senderTx = TransactionEntity(
-                userId = currentUserId,
-                accountId = account.id,
-                amount = amount,
-                type = "EXPENSE",
-                category = "transfer",
-                note = "Chuyển tiền tới @${recipient.username}: $note",
-                dateMs = timestamp
-            )
-            db.transactionDao().insertTransaction(senderTx)
-
-            // 2. Credit recipient's account
-            val recipientAccounts = db.financialAccountDao().getAccountsByUserSync(recipient.id)
-            val recipientAccountId = if (recipientAccounts.isNotEmpty()) {
-                recipientAccounts.first().id
-            } else {
-                db.financialAccountDao().insertAccount(
-                    FinancialAccountEntity(
-                        userId = recipient.id,
-                        name = "Ví chính",
-                        accountType = "CASH",
-                        initialBalance = 0.0,
-                        currency = account.currency
-                    )
-                )
+            if (!SessionManager.isSessionUnlocked(ctx) ||
+                SessionManager.getUserId(ctx) != expectedUserId ||
+                SessionManager.getSessionToken(ctx) != expectedToken
+            ) {
+                withContext(Dispatchers.Main) {
+                    if (isAdded && _binding != null) {
+                        binding.btnConfirmTransfer.isEnabled = true
+                        Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                return@launch
             }
 
-            val recipientTx = TransactionEntity(
-                userId = recipient.id,
-                accountId = recipientAccountId,
+            val db = AppDatabase.getDatabase(ctx)
+            val result = LedgerRepository.executeP2pTransfer(
+                db = db,
+                senderUserId = expectedUserId,
+                recipientUsername = recipient.username,
+                senderAccountId = account.id,
                 amount = amount,
-                type = "INCOME",
-                category = "transfer",
-                note = "Nhận tiền từ @${sender?.username ?: "Financier"}: $note",
-                dateMs = timestamp
+                note = note,
+                clientRequestId = requestId,
+                appContext = ctx
             )
-            db.transactionDao().insertTransaction(recipientTx)
 
             withContext(Dispatchers.Main) {
-                if (!isAdded) return@withContext
-                AppAudio.playClick(requireContext())
-                FinanceWidgetProvider.updateAll(requireContext())
+                if (!isAdded || _binding == null) return@withContext
+                binding.btnConfirmTransfer.isEnabled = true
+                when (result) {
+                    is LedgerRepository.P2pTransferResult.Success -> {
+                        activeClientRequestId = SecurityUtils.generateRandomTokenHex(16)
+                        AppAudio.playClick(ctx)
+                        FinanceWidgetProvider.updateAll(ctx)
 
-                val txCode = "FN" + (timestamp % 100000000).toString()
-                AlertDialog.Builder(requireContext())
-                    .setTitle("🎉 Chuyển tiền thành công!")
-                    .setMessage(
-                        "Số tiền: ${CurrencyFormatter.format(amount, account.currency)}\n" +
-                        "Người nhận: ${recipient.displayName} (@${recipient.username})\n" +
-                        "Tài khoản nguồn: ${account.name}\n" +
-                        "Mã giao dịch: $txCode\n" +
-                        "Thời gian: ${java.text.SimpleDateFormat("HH:mm:ss dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date(timestamp))}\n" +
-                        "Phí giao dịch: Miễn phí (0 ₫)"
-                    )
-                    .setPositiveButton("Hoàn tất") { dialog, _ ->
-                        dialog.dismiss()
-                        dismiss()
+                        val formattedTime = java.text.SimpleDateFormat(
+                            "HH:mm:ss dd/MM/yyyy",
+                            java.util.Locale.getDefault()
+                        ).format(java.util.Date(result.timestampMs))
+
+                        AlertDialog.Builder(ctx)
+                            .setTitle("🎉 Chuyển tiền thành công!")
+                            .setMessage(
+                                "Số tiền: ${CurrencyFormatter.format(result.amount, result.currency)}\n" +
+                                "Người nhận: ${result.recipientDisplayName} (@${result.recipientUsername})\n" +
+                                "Tài khoản nguồn: ${result.senderAccountName}\n" +
+                                "Mã giao dịch: ${result.txCode}\n" +
+                                "Thời gian: $formattedTime\n" +
+                                "Phí giao dịch: Miễn phí (0 ₫)"
+                            )
+                            .setPositiveButton("Hoàn tất") { dialog, _ ->
+                                dialog.dismiss()
+                                dismiss()
+                            }
+                            .setCancelable(false)
+                            .show()
                     }
-                    .setCancelable(false)
-                    .show()
+                    is LedgerRepository.P2pTransferResult.CurrencyMismatch -> {
+                        Toast.makeText(
+                            ctx,
+                            getString(R.string.p2p_currency_mismatch, result.expectedCurrency),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    is LedgerRepository.P2pTransferResult.InsufficientFunds -> {
+                        Toast.makeText(ctx, R.string.p2p_insufficient_funds, Toast.LENGTH_SHORT).show()
+                        loadData()
+                    }
+                    is LedgerRepository.P2pTransferResult.Rejected -> {
+                        val msgRes = when (result.reason) {
+                            LedgerRepository.P2pRejectReason.INVALID_AMOUNT ->
+                                getString(R.string.error_invalid_amount, account.currency)
+                            LedgerRepository.P2pRejectReason.RECIPIENT_NOT_FOUND ->
+                                getString(R.string.p2p_user_not_found)
+                            else -> getString(R.string.error_generic)
+                        }
+                        Toast.makeText(ctx, msgRes, Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }
     }

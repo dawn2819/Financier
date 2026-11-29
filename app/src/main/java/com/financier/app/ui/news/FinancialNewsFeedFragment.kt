@@ -81,8 +81,8 @@ class FinancialNewsFeedFragment : Fragment() {
                 newsAdapter.submitList(newsList)
 
                 binding.tvEmptyNews.visibility = if (newsList.isEmpty()) View.VISIBLE else View.GONE
-            } catch (e: Exception) {
-                e.printStackTrace()
+            } catch (_: Exception) {
+                binding.tvEmptyNews.visibility = View.VISIBLE
             } finally {
                 binding.progressLoading.visibility = View.GONE
                 binding.swipeRefresh.isRefreshing = false

@@ -3,9 +3,17 @@ package com.financier.app.common
 object Constants {
     // Gemini API
     const val GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/"
-    const val GEMINI_MODEL = "gemini-1.5-flash"
+    const val GEMINI_HOST = "generativelanguage.googleapis.com"
 
-    // Categories
+    val PREFERRED_GEMINI_MODELS = listOf(
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gemini-2.5-flash-lite"
+    )
+
+    val ALLOWED_GEMINI_MODEL_REGEX = Regex("^gemini-[a-z0-9._-]{2,64}$", RegexOption.IGNORE_CASE)
+
+    // Categories (fallback constants for legacy call sites)
     val EXPENSE_CATEGORIES = listOf(
         "food", "transport", "shopping", "health",
         "entertainment", "housing", "education", "gym",

@@ -7,7 +7,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
+import androidx.room.withTransaction
 import com.financier.app.R
+import com.financier.app.common.CategoryCatalog
+import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SecurityUtils
 import com.financier.app.data.local.AppDatabase
 import com.financier.app.data.local.entity.AppSettingsEntity
@@ -26,7 +29,9 @@ class RegisterDialog : BottomSheetDialogFragment() {
     private lateinit var db: AppDatabase
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        return BottomSheetDialog(requireContext(), R.style.Theme_Financier)
+        return BottomSheetDialog(requireContext(), R.style.Theme_Financier).apply {
+            ScreenSecurityHelper.applySecureFlags(window)
+        }
     }
 
     override fun onCreateView(
@@ -55,8 +60,8 @@ class RegisterDialog : BottomSheetDialogFragment() {
                 Toast.makeText(context, R.string.error_empty_fields, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            if (password.length < 6) {
-                Toast.makeText(context, "Mật khẩu phải có ít nhất 6 ký tự", Toast.LENGTH_SHORT).show()
+            if (password.length < 8) {
+                Toast.makeText(context, R.string.password_min_length_error, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
@@ -76,22 +81,25 @@ class RegisterDialog : BottomSheetDialogFragment() {
                     role = "user",
                     avatarColor = "#E9789A"
                 )
-                val userId = db.userDao().insertUser(user)
+                db.withTransaction {
+                    val newUserId = db.userDao().insertUser(user)
+                    CategoryCatalog.ensureDefaultsForUser(db.categoryDao(), newUserId, context)
 
-                // Tạo settings mặc định
-                db.settingsDao().insertSettings(AppSettingsEntity(userId = userId, language = "vi", currency = "VND"))
+                    // Tạo settings mặc định
+                    db.settingsDao().insertSettings(AppSettingsEntity(userId = newUserId, language = "vi", currency = "VND"))
 
-                // Tạo tài khoản tiền mặt mặc định
-                val cashAccount = FinancialAccountEntity(
-                    userId = userId,
-                    name = "Tiền mặt",
-                    accountType = "CASH",
-                    colorHex = "#7046D2"
-                )
-                val cashId = db.financialAccountDao().insertAccount(cashAccount)
-                db.settingsDao().updateSettings(
-                    db.settingsDao().getSettingsByUser(userId)!!.copy(selectedAccountId = cashId)
-                )
+                    // Tạo tài khoản tiền mặt mặc định
+                    val cashAccount = FinancialAccountEntity(
+                        userId = newUserId,
+                        name = "Tiền mặt",
+                        accountType = "CASH",
+                        colorHex = "#7046D2"
+                    )
+                    val cashId = db.financialAccountDao().insertAccount(cashAccount)
+                    db.settingsDao().updateSettings(
+                        db.settingsDao().getSettingsByUser(newUserId)!!.copy(selectedAccountId = cashId)
+                    )
+                }
 
                 withContext(Dispatchers.Main) {
                     Toast.makeText(context, "Đăng ký thành công! Hãy đăng nhập.", Toast.LENGTH_SHORT).show()

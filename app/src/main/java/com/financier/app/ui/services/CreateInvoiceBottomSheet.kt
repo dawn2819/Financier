@@ -1,5 +1,6 @@
 package com.financier.app.ui.services
 
+import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -11,8 +12,10 @@ import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
+import com.financier.app.BuildConfig
 import com.financier.app.common.AppAudio
 import com.financier.app.common.CurrencyFormatter
+import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
 import com.financier.app.data.local.entity.InvoiceEntity
@@ -38,6 +41,9 @@ class CreateInvoiceBottomSheet : BottomSheetDialogFragment() {
         Pair("Dịch vụ doanh nghiệp khác", "services")
     )
 
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
+        ScreenSecurityHelper.secure(super.onCreateDialog(savedInstanceState))
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -49,8 +55,8 @@ class CreateInvoiceBottomSheet : BottomSheetDialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        if (!SessionManager.isDawnAdmin(requireContext())) {
-            Toast.makeText(requireContext(), "Chỉ tài khoản admin @dawn mới có quyền tạo mã hóa đơn!", Toast.LENGTH_SHORT).show()
+        if (!BuildConfig.DEBUG || !SessionManager.isEnterpriseAdmin(requireContext())) {
+            Toast.makeText(requireContext(), "Chức năng tạo hóa đơn demo không khả dụng ở phiên bản này.", Toast.LENGTH_SHORT).show()
             dismiss()
             return
         }
@@ -58,7 +64,11 @@ class CreateInvoiceBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun setupViews() {
-        val currentUsername = SessionManager.getUsername(requireContext()).ifEmpty { "dawn" }
+        val currentUsername = SessionManager.getUsername(requireContext()).trim()
+        if (currentUsername.isEmpty()) {
+            dismiss()
+            return
+        }
         binding.tvAdminBadge.text = "DOANH NGHIỆP: @${currentUsername.uppercase()}"
 
         // Setup Category Spinner
@@ -115,12 +125,26 @@ class CreateInvoiceBottomSheet : BottomSheetDialogFragment() {
         val selectedCat = categories[binding.spinnerCategory.selectedItemPosition].second
 
         val creatorId = SessionManager.getUserId(requireContext())
-        val creatorUsername = SessionManager.getUsername(requireContext()).ifEmpty { "dawn" }
+        val creatorUsername = SessionManager.getUsername(requireContext()).trim()
+        if (!BuildConfig.DEBUG || !SessionManager.isEnterpriseAdmin(requireContext()) || creatorId <= 0L || creatorUsername.isEmpty()) {
+            Toast.makeText(requireContext(), "Không có quyền phát hành hóa đơn.", Toast.LENGTH_SHORT).show()
+            dismiss()
+            return
+        }
 
         lifecycleScope.launch(Dispatchers.IO) {
             val db = AppDatabase.getDatabase(requireContext())
-            val existing = db.invoiceDao().getInvoiceByCode(code)
-            if (existing != null) {
+            val creator = db.userDao().getUserById(creatorId)
+            if (!BuildConfig.DEBUG || creator == null || !creator.role.equals("admin", ignoreCase = true)) {
+                withContext(Dispatchers.Main) {
+                    if (isAdded) {
+                        Toast.makeText(requireContext(), "Không có quyền phát hành hóa đơn.", Toast.LENGTH_SHORT).show()
+                        dismiss()
+                    }
+                }
+                return@launch
+            }
+            if (db.invoiceDao().invoiceCodeExists(code)) {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(requireContext(), "Mã hóa đơn '$code' đã tồn tại. Vui lòng chọn mã khác!", Toast.LENGTH_LONG).show()
                 }

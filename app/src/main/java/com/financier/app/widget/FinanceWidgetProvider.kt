@@ -14,6 +14,7 @@ import com.financier.app.common.DateFormatter
 import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
 import com.financier.app.data.news.FinancialNewsManager
+import com.financier.app.data.news.NewsUrlPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +38,7 @@ class FinanceWidgetProvider : AppWidgetProvider() {
     }
 
     private data class WidgetContent(
+        val isLocked: Boolean,
         val billsSummary: String,
         val newsSource: String,
         val newsHeadline: String,
@@ -45,7 +47,6 @@ class FinanceWidgetProvider : AppWidgetProvider() {
     )
 
     private suspend fun loadWidgetContent(context: Context): WidgetContent {
-        val userId = SessionManager.getUserId(context)
         val headline = try {
             val list = FinancialNewsManager.getNews(context, forceRefresh = false)
             list.firstOrNull() ?: FinancialNewsManager.getCachedHeadlineSync(context)
@@ -53,17 +54,31 @@ class FinanceWidgetProvider : AppWidgetProvider() {
             FinancialNewsManager.getCachedHeadlineSync(context)
         }
 
+        val safeArticleUrl = if (NewsUrlPolicy.isAllowedArticleUrl(headline.link)) headline.link else ""
         val newsSource = "TIN TÀI CHÍNH 8:00 AM · ${headline.source.uppercase()}"
         val newsHeadline = headline.title
-        val articleUrl = headline.link
 
-        if (!SessionManager.isLoggedIn(context) || userId < 0) {
+        if (!SessionManager.isSessionUnlocked(context)) {
             return WidgetContent(
-                billsSummary = "⚡ Điện EVN · 🏠 Tiền nhà (Mở app để đồng bộ)",
+                isLocked = true,
+                billsSummary = context.getString(R.string.widget_locked_message),
                 newsSource = newsSource,
                 newsHeadline = newsHeadline,
                 syncTimeBadge = "8:00 AM",
-                articleUrl = articleUrl
+                articleUrl = ""
+            )
+        }
+
+        val userId = SessionManager.getUserId(context)
+        val username = SessionManager.getUsername(context)
+        if (userId <= 0L || username.isBlank()) {
+            return WidgetContent(
+                isLocked = true,
+                billsSummary = context.getString(R.string.widget_locked_message),
+                newsSource = newsSource,
+                newsHeadline = newsHeadline,
+                syncTimeBadge = "8:00 AM",
+                articleUrl = ""
             )
         }
 
@@ -78,10 +93,13 @@ class FinanceWidgetProvider : AppWidgetProvider() {
             val now = Calendar.getInstance()
             val month = now.get(Calendar.MONTH) + 1
             val year = now.get(Calendar.YEAR)
-            val from = DateFormatter.getStartOfMonth(month, year)
-            val to = DateFormatter.getEndOfMonth(month, year)
+            val monthRange = DateFormatter.monthRange(month, year)
 
-            val monthTransactions = db.transactionDao().getTransactionsInRangeSync(userId, from, to)
+            val monthTransactions = db.transactionDao().getTransactionsInRangeSync(
+                userId,
+                monthRange.startInclusiveMs,
+                monthRange.endExclusiveMs
+            )
 
             // Look for bill/housing/utility transactions
             val billTransactions = monthTransactions.filter { tx ->
@@ -96,7 +114,6 @@ class FinanceWidgetProvider : AppWidgetProvider() {
                 )
             }
 
-            val username = SessionManager.getUsername(context)
             val unpaidInvoices = try {
                 db.invoiceDao().getUnpaidInvoicesForUserSync(username)
             } catch (_: Exception) {
@@ -137,23 +154,25 @@ class FinanceWidgetProvider : AppWidgetProvider() {
                 }
                 items.joinToString(" · ")
             } else {
-                "⚡ Điện EVN: 450k · 🏠 Tiền nhà: 3.5Tr (Dự kiến)"
+                context.getString(R.string.finance_widget_no_bills)
             }
 
             WidgetContent(
+                isLocked = false,
                 billsSummary = billsSummary,
                 newsSource = newsSource,
                 newsHeadline = newsHeadline,
                 syncTimeBadge = "8:00 AM",
-                articleUrl = articleUrl
+                articleUrl = safeArticleUrl
             )
         } catch (_: Exception) {
             WidgetContent(
-                billsSummary = "⚡ Điện EVN · 🏠 Tiền nhà (Chạm để xem)",
+                isLocked = true,
+                billsSummary = context.getString(R.string.widget_locked_message),
                 newsSource = newsSource,
                 newsHeadline = newsHeadline,
                 syncTimeBadge = "8:00 AM",
-                articleUrl = articleUrl
+                articleUrl = ""
             )
         }
     }
@@ -166,13 +185,33 @@ class FinanceWidgetProvider : AppWidgetProvider() {
             setTextViewText(R.id.widget_news_headline, content.newsHeadline)
         }
 
-        // 1. Click on news section -> Opens article directly (as seen on web)
+        if (content.isLocked) {
+            val unlockIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val unlockPending = PendingIntent.getActivity(
+                context,
+                7200,
+                unlockIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_news_section, unlockPending)
+            views.setOnClickPendingIntent(R.id.widget_bills_section, unlockPending)
+            views.setOnClickPendingIntent(R.id.widget_root, unlockPending)
+            return views
+        }
+
+        // 1. Click on news section -> Opens article directly when unlocked & allowlisted
         val newsIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("navigate_to", "article_reader")
-            putExtra("article_url", content.articleUrl)
-            putExtra("article_title", content.newsHeadline)
-            putExtra("article_source", content.newsSource)
+            if (content.articleUrl.isNotEmpty()) {
+                putExtra("navigate_to", "article_reader")
+                putExtra("article_url", content.articleUrl)
+                putExtra("article_title", content.newsHeadline)
+                putExtra("article_source", content.newsSource)
+            } else {
+                putExtra("navigate_to", "news")
+            }
         }
         val newsPending = PendingIntent.getActivity(
             context,
