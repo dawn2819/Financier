@@ -30,7 +30,7 @@ data class ChatMessage(
 class AiChatViewModel(private val context: Context, private val userId: Long) : ViewModel() {
 
     private val appContext = context.applicationContext
-    private val db = AppDatabase.getDatabase(appContext)
+    private val db: AppDatabase by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppDatabase.getDatabase(appContext) }
     private val aiRepo = AiRepository()
 
     private val _chatMessages = MutableLiveData<List<ChatMessage>>(emptyList())
@@ -48,11 +48,16 @@ class AiChatViewModel(private val context: Context, private val userId: Long) : 
     private val _suggestedSwitchLocal = MutableLiveData(false)
     val suggestedSwitchLocal: LiveData<Boolean> = _suggestedSwitchLocal
 
-    private var boundSessionToken: String = SessionManager.getSessionToken(appContext)
+    @Volatile
+    private var boundSessionToken: String = ""
 
     init {
-        aiRepo.syncSession(userId, boundSessionToken)
         resetGreeting()
+        viewModelScope.launch(Dispatchers.IO) {
+            val token = SessionManager.getSessionToken(appContext)
+            boundSessionToken = token
+            aiRepo.syncSession(userId, token)
+        }
     }
 
     private fun resetGreeting() {

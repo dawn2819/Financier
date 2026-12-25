@@ -3,11 +3,20 @@ package com.financier.app.common
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import com.financier.app.BuildConfig
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Quản lý trạng thái phiên đăng nhập hiện hành trong EncryptedSharedPreferences.
- * Không fallback sang SharedPreferences thường nếu Keystore lỗi; khóa/mở phiên dùng đồng hồ đơn điệu.
+ * Quản lý trạng thái phiên đăng nhập hiện hành với bộ nhớ đệm RAM bất biến [SessionSnapshot]
+ * và kho mã hóa [EncryptedSharedPreferences].
+ * - Mọi thao tác đọc trạng thái phục vụ từ RAM, không chạm Keystore/I/O trên luồng chính.
+ * - Các đột biến bảo mật (lưu/khóa/mở khóa/xóa/background) ghi đồng bộ write-through + commit().
+ * - [recordUserActivity] và [clearBackgroundedAt] cập nhật RAM tức thì và flush bất đồng bộ theo nhịp <= 15 giây.
+ * - Không fallback sang SharedPreferences thường nếu Keystore lỗi; thất bại sẽ fail-closed.
  */
 object SessionManager {
 
@@ -28,18 +37,81 @@ object SessionManager {
     private const val KEY_LEGACY_CUSTOM_GEMINI_KEY = "custom_gemini_api_key"
 
     const val REAUTHENTICATION_TIMEOUT_MS = 3 * 60 * 1000L
+    internal const val ACTIVITY_FLUSH_INTERVAL_MS = 15_000L
+
+    private val stateLock = Any()
+    private val snapshotRef = AtomicReference<SessionSnapshot?>(null)
+    private val dirtyActivity = AtomicBoolean(false)
+    private val pendingBgClear = AtomicBoolean(false)
+    private val flushScheduled = AtomicBoolean(false)
+    private val lastFlushElapsedMs = AtomicLong(0L)
+
+    private val flushExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "financier-session-flush").apply { isDaemon = true }
+    }
+
+    private fun appCtx(context: Context): Context = context.applicationContext ?: context
 
     private fun getPrefs(context: Context): SharedPreferences {
-        val prefs = AuthVault.openEncryptedPrefs(context, PREF_NAME)
-        if (prefs.contains(KEY_LEGACY_CUSTOM_GEMINI_KEY)) {
-            prefs.edit().remove(KEY_LEGACY_CUSTOM_GEMINI_KEY).apply()
+        return try {
+            val prefs = AuthVault.openEncryptedPrefs(appCtx(context), PREF_NAME)
+            if (prefs.contains(KEY_LEGACY_CUSTOM_GEMINI_KEY)) {
+                prefs.edit().remove(KEY_LEGACY_CUSTOM_GEMINI_KEY).apply()
+            }
+            prefs
+        } catch (e: SecureStorageException) {
+            AuthVault.invalidatePrefsCache(PREF_NAME)
+            snapshotRef.set(null)
+            throw e
+        } catch (e: Exception) {
+            AuthVault.invalidatePrefsCache(PREF_NAME)
+            snapshotRef.set(null)
+            throw SecureStorageException("Secure Keystore storage is unavailable.", e)
         }
-        return prefs
+    }
+
+    private fun readSnapshotFromPrefs(prefs: SharedPreferences): SessionSnapshot {
+        val isLoggedIn = prefs.getBoolean(KEY_IS_LOGGED_IN, false)
+        val isLocked = prefs.getBoolean(KEY_IS_LOCKED, false)
+        val hasToken = isLoggedIn && !isLocked && !prefs.getString(KEY_SESSION_TOKEN, "").isNullOrBlank()
+        return SessionSnapshot(
+            userId = prefs.getLong(KEY_USER_ID, -1L),
+            username = prefs.getString(KEY_USERNAME, "") ?: "",
+            displayName = prefs.getString(KEY_DISPLAY_NAME, "User") ?: "User",
+            role = prefs.getString(KEY_ROLE, "user") ?: "user",
+            avatarColor = prefs.getString(KEY_AVATAR_COLOR, "#7046D2") ?: "#7046D2",
+            avatarPath = prefs.getString(KEY_AVATAR_PATH, null),
+            isLoggedIn = isLoggedIn,
+            isLocked = isLocked,
+            hasToken = hasToken,
+            lastActivityElapsedMs = prefs.getLong(KEY_LAST_ACTIVITY_ELAPSED_MS, -1L),
+            lastBootCount = prefs.getInt(KEY_LAST_BOOT_COUNT, -1),
+            backgroundedElapsedMs = prefs.getLong(KEY_BACKGROUNDED_ELAPSED_MS, -1L),
+            backgroundedBootCount = prefs.getInt(KEY_BACKGROUNDED_BOOT_COUNT, -1)
+        )
+    }
+
+    private fun ensureLoaded(context: Context): SessionSnapshot {
+        snapshotRef.get()?.let { return it }
+        synchronized(stateLock) {
+            snapshotRef.get()?.let { return it }
+            val loaded = try {
+                readSnapshotFromPrefs(getPrefs(context))
+            } catch (e: SecureStorageException) {
+                throw e
+            } catch (e: Exception) {
+                AuthVault.invalidatePrefsCache(PREF_NAME)
+                snapshotRef.set(null)
+                throw SecureStorageException("Secure Keystore storage is unavailable.", e)
+            }
+            snapshotRef.set(loaded)
+            return loaded
+        }
     }
 
     fun isSecureStorageHealthy(context: Context): Boolean {
         return try {
-            getPrefs(context)
+            ensureLoaded(context)
             true
         } catch (_: SecureStorageException) {
             false
@@ -57,42 +129,77 @@ object SessionManager {
         nowElapsedMs: Long = SystemClock.elapsedRealtime(),
         bootCount: Int = AuthVault.readBootCount(context)
     ) {
-        val token = SecurityUtils.generateRandomTokenHex(32)
-        getPrefs(context).edit().apply {
-            putLong(KEY_USER_ID, userId)
-            putString(KEY_USERNAME, username)
-            putString(KEY_DISPLAY_NAME, displayName)
-            putString(KEY_ROLE, role)
-            putString(KEY_AVATAR_COLOR, avatarColor)
-            putString(KEY_AVATAR_PATH, avatarPath)
-            putBoolean(KEY_IS_LOGGED_IN, true)
-            putBoolean(KEY_IS_LOCKED, false)
-            putString(KEY_SESSION_TOKEN, token)
-            putLong(KEY_LAST_ACTIVITY_ELAPSED_MS, nowElapsedMs)
-            putInt(KEY_LAST_BOOT_COUNT, bootCount)
-            remove(KEY_BACKGROUNDED_ELAPSED_MS)
-            remove(KEY_BACKGROUNDED_BOOT_COUNT)
-            remove(KEY_LEGACY_CUSTOM_GEMINI_KEY)
-            commit()
+        synchronized(stateLock) {
+            dirtyActivity.set(false)
+            pendingBgClear.set(false)
+            val token = SecurityUtils.generateRandomTokenHex(32)
+            getPrefs(context).edit().apply {
+                putLong(KEY_USER_ID, userId)
+                putString(KEY_USERNAME, username)
+                putString(KEY_DISPLAY_NAME, displayName)
+                putString(KEY_ROLE, role)
+                putString(KEY_AVATAR_COLOR, avatarColor)
+                putString(KEY_AVATAR_PATH, avatarPath)
+                putBoolean(KEY_IS_LOGGED_IN, true)
+                putBoolean(KEY_IS_LOCKED, false)
+                putString(KEY_SESSION_TOKEN, token)
+                putLong(KEY_LAST_ACTIVITY_ELAPSED_MS, nowElapsedMs)
+                putInt(KEY_LAST_BOOT_COUNT, bootCount)
+                remove(KEY_BACKGROUNDED_ELAPSED_MS)
+                remove(KEY_BACKGROUNDED_BOOT_COUNT)
+                remove(KEY_LEGACY_CUSTOM_GEMINI_KEY)
+                commit()
+            }
+            lastFlushElapsedMs.set(nowElapsedMs)
+            snapshotRef.set(
+                SessionSnapshot(
+                    userId = userId,
+                    username = username,
+                    displayName = displayName,
+                    role = role,
+                    avatarColor = avatarColor,
+                    avatarPath = avatarPath,
+                    isLoggedIn = true,
+                    isLocked = false,
+                    hasToken = true,
+                    lastActivityElapsedMs = nowElapsedMs,
+                    lastBootCount = bootCount,
+                    backgroundedElapsedMs = -1L,
+                    backgroundedBootCount = -1
+                )
+            )
         }
     }
 
     fun clearSession(context: Context) {
-        runCatching {
-            getPrefs(context).edit().clear().commit()
+        synchronized(stateLock) {
+            dirtyActivity.set(false)
+            pendingBgClear.set(false)
+            val cleared = runCatching {
+                getPrefs(context).edit().clear().commit()
+            }.getOrDefault(false)
+            snapshotRef.set(if (cleared) SessionSnapshot() else null)
         }
     }
 
     fun lockSession(context: Context) {
-        try {
-            val prefs = getPrefs(context)
-            if (!prefs.getBoolean(KEY_IS_LOGGED_IN, false)) return
-            prefs.edit()
-                .putBoolean(KEY_IS_LOCKED, true)
-                .remove(KEY_SESSION_TOKEN)
-                .commit()
-        } catch (_: SecureStorageException) {
-            // If Keystore is unavailable, session is already treated as locked.
+        synchronized(stateLock) {
+            dirtyActivity.set(false)
+            pendingBgClear.set(false)
+            try {
+                val cur = snapshotRef.get() ?: readSnapshotFromPrefs(getPrefs(context)).also {
+                    snapshotRef.set(it)
+                }
+                if (!cur.isLoggedIn) return
+                getPrefs(context).edit()
+                    .putBoolean(KEY_IS_LOCKED, true)
+                    .remove(KEY_SESSION_TOKEN)
+                    .commit()
+                snapshotRef.set(cur.copy(isLocked = true, hasToken = false))
+            } catch (_: SecureStorageException) {
+                AuthVault.invalidatePrefsCache(PREF_NAME)
+                snapshotRef.set(null)
+            }
         }
     }
 
@@ -101,16 +208,33 @@ object SessionManager {
         nowElapsedMs: Long = SystemClock.elapsedRealtime(),
         bootCount: Int = AuthVault.readBootCount(context)
     ) {
-        val prefs = getPrefs(context)
-        if (!prefs.getBoolean(KEY_IS_LOGGED_IN, false)) return
-        prefs.edit()
-            .putBoolean(KEY_IS_LOCKED, false)
-            .putString(KEY_SESSION_TOKEN, SecurityUtils.generateRandomTokenHex(32))
-            .putLong(KEY_LAST_ACTIVITY_ELAPSED_MS, nowElapsedMs)
-            .putInt(KEY_LAST_BOOT_COUNT, bootCount)
-            .remove(KEY_BACKGROUNDED_ELAPSED_MS)
-            .remove(KEY_BACKGROUNDED_BOOT_COUNT)
-            .commit()
+        synchronized(stateLock) {
+            dirtyActivity.set(false)
+            pendingBgClear.set(false)
+            val cur = snapshotRef.get() ?: readSnapshotFromPrefs(getPrefs(context)).also {
+                snapshotRef.set(it)
+            }
+            if (!cur.isLoggedIn) return
+            getPrefs(context).edit()
+                .putBoolean(KEY_IS_LOCKED, false)
+                .putString(KEY_SESSION_TOKEN, SecurityUtils.generateRandomTokenHex(32))
+                .putLong(KEY_LAST_ACTIVITY_ELAPSED_MS, nowElapsedMs)
+                .putInt(KEY_LAST_BOOT_COUNT, bootCount)
+                .remove(KEY_BACKGROUNDED_ELAPSED_MS)
+                .remove(KEY_BACKGROUNDED_BOOT_COUNT)
+                .commit()
+            lastFlushElapsedMs.set(nowElapsedMs)
+            snapshotRef.set(
+                cur.copy(
+                    isLocked = false,
+                    hasToken = true,
+                    lastActivityElapsedMs = nowElapsedMs,
+                    lastBootCount = bootCount,
+                    backgroundedElapsedMs = -1L,
+                    backgroundedBootCount = -1
+                )
+            )
+        }
     }
 
     fun markBackgrounded(
@@ -118,17 +242,39 @@ object SessionManager {
         nowElapsedMs: Long = SystemClock.elapsedRealtime(),
         bootCount: Int = AuthVault.readBootCount(context)
     ) {
-        try {
-            val prefs = getPrefs(context)
-            if (!prefs.getBoolean(KEY_IS_LOGGED_IN, false)) return
-            if (prefs.getLong(KEY_BACKGROUNDED_ELAPSED_MS, -1L) < 0L) {
-                prefs.edit()
-                    .putLong(KEY_BACKGROUNDED_ELAPSED_MS, nowElapsedMs)
-                    .putInt(KEY_BACKGROUNDED_BOOT_COUNT, bootCount)
-                    .commit()
+        synchronized(stateLock) {
+            try {
+                val cur = snapshotRef.get() ?: readSnapshotFromPrefs(getPrefs(context)).also {
+                    snapshotRef.set(it)
+                }
+                if (!cur.isLoggedIn) return
+                val needActivitySync = !cur.isLocked && cur.hasToken && dirtyActivity.compareAndSet(true, false)
+                val needBgMark = cur.backgroundedElapsedMs < 0L
+                if (!needActivitySync && !needBgMark) return
+
+                val editor = getPrefs(context).edit()
+                if (needActivitySync) {
+                    editor.putLong(KEY_LAST_ACTIVITY_ELAPSED_MS, cur.lastActivityElapsedMs)
+                    editor.putInt(KEY_LAST_BOOT_COUNT, cur.lastBootCount)
+                }
+                if (needBgMark) {
+                    editor.putLong(KEY_BACKGROUNDED_ELAPSED_MS, nowElapsedMs)
+                    editor.putInt(KEY_BACKGROUNDED_BOOT_COUNT, bootCount)
+                }
+                editor.commit()
+                if (needActivitySync) lastFlushElapsedMs.set(cur.lastActivityElapsedMs)
+                if (needBgMark) {
+                    snapshotRef.set(
+                        cur.copy(
+                            backgroundedElapsedMs = nowElapsedMs,
+                            backgroundedBootCount = bootCount
+                        )
+                    )
+                }
+            } catch (_: SecureStorageException) {
+                AuthVault.invalidatePrefsCache(PREF_NAME)
+                snapshotRef.set(null)
             }
-        } catch (_: SecureStorageException) {
-            // Treated as locked.
         }
     }
 
@@ -137,17 +283,32 @@ object SessionManager {
         nowElapsedMs: Long = SystemClock.elapsedRealtime(),
         bootCount: Int = AuthVault.readBootCount(context)
     ) {
-        try {
-            val prefs = getPrefs(context)
-            if (!prefs.getBoolean(KEY_IS_LOGGED_IN, false) || prefs.getBoolean(KEY_IS_LOCKED, false)) {
+        val current = try {
+            snapshotRef.get() ?: ensureLoaded(context)
+        } catch (_: SecureStorageException) {
+            return
+        }
+        if (!current.isLoggedIn || current.isLocked || !current.hasToken) return
+
+        var snap = current
+        while (true) {
+            if (!snap.isLoggedIn || snap.isLocked || !snap.hasToken) return
+            if (snap.lastBootCount == bootCount && nowElapsedMs <= snap.lastActivityElapsedMs) {
                 return
             }
-            prefs.edit()
-                .putLong(KEY_LAST_ACTIVITY_ELAPSED_MS, nowElapsedMs)
-                .putInt(KEY_LAST_BOOT_COUNT, bootCount)
-                .apply()
-        } catch (_: SecureStorageException) {
-            // Treated as locked.
+            val updated = snap.copy(
+                lastActivityElapsedMs = nowElapsedMs,
+                lastBootCount = bootCount
+            )
+            if (snapshotRef.compareAndSet(snap, updated)) {
+                dirtyActivity.set(true)
+                val lastFlush = lastFlushElapsedMs.get()
+                if (nowElapsedMs < lastFlush || (nowElapsedMs - lastFlush) >= ACTIVITY_FLUSH_INTERVAL_MS) {
+                    scheduleAsyncFlush(appCtx(context))
+                }
+                return
+            }
+            snap = snapshotRef.get() ?: return
         }
     }
 
@@ -156,47 +317,107 @@ object SessionManager {
         nowElapsedMs: Long = SystemClock.elapsedRealtime(),
         bootCount: Int = AuthVault.readBootCount(context)
     ) {
-        try {
-            val prefs = getPrefs(context)
-            if (!prefs.getBoolean(KEY_IS_LOGGED_IN, false) || prefs.getBoolean(KEY_IS_LOCKED, false)) {
+        val current = try {
+            snapshotRef.get() ?: ensureLoaded(context)
+        } catch (_: SecureStorageException) {
+            return
+        }
+        if (!current.isLoggedIn || current.isLocked || !current.hasToken) return
+
+        var snap = current
+        while (true) {
+            if (!snap.isLoggedIn || snap.isLocked || !snap.hasToken) return
+            val hadBackgroundMark = snap.backgroundedElapsedMs >= 0L
+            val updated = snap.copy(
+                lastActivityElapsedMs = nowElapsedMs,
+                lastBootCount = bootCount,
+                backgroundedElapsedMs = -1L,
+                backgroundedBootCount = -1
+            )
+            if (snapshotRef.compareAndSet(snap, updated)) {
+                dirtyActivity.set(true)
+                if (hadBackgroundMark) {
+                    pendingBgClear.set(true)
+                    scheduleAsyncFlush(appCtx(context))
+                }
                 return
             }
-            prefs.edit()
-                .remove(KEY_BACKGROUNDED_ELAPSED_MS)
-                .remove(KEY_BACKGROUNDED_BOOT_COUNT)
-                .putLong(KEY_LAST_ACTIVITY_ELAPSED_MS, nowElapsedMs)
-                .putInt(KEY_LAST_BOOT_COUNT, bootCount)
-                .apply()
-        } catch (_: SecureStorageException) {
-            // Treated as locked.
+            snap = snapshotRef.get() ?: return
+        }
+    }
+
+    fun flushActivity(context: Context) {
+        val snap = snapshotRef.get() ?: return
+        if (!snap.isLoggedIn || snap.isLocked || !snap.hasToken) return
+        if (!dirtyActivity.get() && !pendingBgClear.get()) return
+        scheduleAsyncFlush(appCtx(context))
+    }
+
+    private fun scheduleAsyncFlush(appContext: Context) {
+        if (flushScheduled.compareAndSet(false, true)) {
+            try {
+                flushExecutor.execute { flushActivityNow(appContext) }
+            } catch (_: Exception) {
+                flushScheduled.set(false)
+            }
+        }
+    }
+
+    private fun flushActivityNow(appContext: Context) {
+        synchronized(stateLock) {
+            flushScheduled.set(false)
+            val snap = snapshotRef.get()
+            if (snap == null || !snap.isLoggedIn || snap.isLocked || !snap.hasToken) {
+                dirtyActivity.set(false)
+                pendingBgClear.set(false)
+                return
+            }
+            val needsActivityWrite = dirtyActivity.compareAndSet(true, false)
+            val needsBgClear = pendingBgClear.compareAndSet(true, false)
+            if (!needsActivityWrite && !needsBgClear) return
+
+            try {
+                val editor = getPrefs(appContext).edit()
+                    .putLong(KEY_LAST_ACTIVITY_ELAPSED_MS, snap.lastActivityElapsedMs)
+                    .putInt(KEY_LAST_BOOT_COUNT, snap.lastBootCount)
+                if (snap.backgroundedElapsedMs < 0L) {
+                    editor.remove(KEY_BACKGROUNDED_ELAPSED_MS)
+                    editor.remove(KEY_BACKGROUNDED_BOOT_COUNT)
+                }
+                editor.commit()
+                lastFlushElapsedMs.set(snap.lastActivityElapsedMs)
+            } catch (_: SecureStorageException) {
+                AuthVault.invalidatePrefsCache(PREF_NAME)
+                snapshotRef.set(null)
+            }
         }
     }
 
     /**
-     * Checks session lock and monotonic timeout/reboot rules. If expired, transitions to locked
-     * state BEFORE returning true so navigation or Activity recreation cannot bypass the lock.
+     * Checks session lock and monotonic timeout/reboot rules from the RAM snapshot. If expired,
+     * transitions synchronously to locked state BEFORE returning true so UI recreation cannot bypass lock.
      */
     fun requiresReauthentication(
         context: Context,
         nowElapsedMs: Long = SystemClock.elapsedRealtime(),
         bootCount: Int = AuthVault.readBootCount(context)
     ): Boolean {
-        val prefs = try {
-            getPrefs(context)
+        val snap = try {
+            snapshotRef.get() ?: ensureLoaded(context)
         } catch (_: SecureStorageException) {
             return true
         }
-        if (!prefs.getBoolean(KEY_IS_LOGGED_IN, false)) return false
-        if (prefs.getBoolean(KEY_IS_LOCKED, false)) return true
-        if (prefs.getString(KEY_SESSION_TOKEN, "").isNullOrBlank()) {
+        if (!snap.isLoggedIn) return false
+        if (snap.isLocked) return true
+        if (!snap.hasToken) {
             lockSession(context)
             return true
         }
 
-        val lastElapsed = prefs.getLong(KEY_LAST_ACTIVITY_ELAPSED_MS, -1L)
-        val lastBoot = prefs.getInt(KEY_LAST_BOOT_COUNT, -1)
-        val bgElapsed = prefs.getLong(KEY_BACKGROUNDED_ELAPSED_MS, -1L)
-        val bgBoot = prefs.getInt(KEY_BACKGROUNDED_BOOT_COUNT, -1)
+        val lastElapsed = snap.lastActivityElapsedMs
+        val lastBoot = snap.lastBootCount
+        val bgElapsed = snap.backgroundedElapsedMs
+        val bgBoot = snap.backgroundedBootCount
 
         val bootChanged = lastBoot < 0 || bootCount < 0 || lastBoot != bootCount ||
             (bgElapsed >= 0L && bgBoot != bootCount)
@@ -217,19 +438,18 @@ object SessionManager {
         nowElapsedMs: Long = SystemClock.elapsedRealtime(),
         bootCount: Int = AuthVault.readBootCount(context)
     ): Boolean {
-        val prefs = try {
-            getPrefs(context)
+        val snap = try {
+            snapshotRef.get() ?: ensureLoaded(context)
         } catch (_: SecureStorageException) {
             return false
         }
-        if (!prefs.getBoolean(KEY_IS_LOGGED_IN, false)) return false
-        if (prefs.getLong(KEY_USER_ID, -1L) <= 0L) return false
+        if (!snap.isLoggedIn || snap.userId <= 0L) return false
         return !requiresReauthentication(context, nowElapsedMs, bootCount)
     }
 
     fun isLoggedIn(context: Context): Boolean {
         return try {
-            getPrefs(context).getBoolean(KEY_IS_LOGGED_IN, false)
+            (snapshotRef.get() ?: ensureLoaded(context)).isLoggedIn
         } catch (_: SecureStorageException) {
             false
         }
@@ -237,8 +457,8 @@ object SessionManager {
 
     fun isLocked(context: Context): Boolean {
         return try {
-            val prefs = getPrefs(context)
-            prefs.getBoolean(KEY_IS_LOGGED_IN, false) && prefs.getBoolean(KEY_IS_LOCKED, false)
+            val snap = snapshotRef.get() ?: ensureLoaded(context)
+            snap.isLoggedIn && snap.isLocked
         } catch (_: SecureStorageException) {
             true
         }
@@ -259,7 +479,7 @@ object SessionManager {
 
     fun getUserId(context: Context): Long {
         return try {
-            getPrefs(context).getLong(KEY_USER_ID, -1L)
+            (snapshotRef.get() ?: ensureLoaded(context)).userId
         } catch (_: SecureStorageException) {
             -1L
         }
@@ -267,7 +487,7 @@ object SessionManager {
 
     fun getUsername(context: Context): String {
         return try {
-            getPrefs(context).getString(KEY_USERNAME, "") ?: ""
+            (snapshotRef.get() ?: ensureLoaded(context)).username
         } catch (_: SecureStorageException) {
             ""
         }
@@ -275,7 +495,7 @@ object SessionManager {
 
     fun getDisplayName(context: Context): String {
         return try {
-            getPrefs(context).getString(KEY_DISPLAY_NAME, "User") ?: "User"
+            (snapshotRef.get() ?: ensureLoaded(context)).displayName
         } catch (_: SecureStorageException) {
             "User"
         }
@@ -283,7 +503,7 @@ object SessionManager {
 
     fun getRole(context: Context): String {
         return try {
-            getPrefs(context).getString(KEY_ROLE, "user") ?: "user"
+            (snapshotRef.get() ?: ensureLoaded(context)).role
         } catch (_: SecureStorageException) {
             "user"
         }
@@ -291,7 +511,7 @@ object SessionManager {
 
     fun getAvatarColor(context: Context): String {
         return try {
-            getPrefs(context).getString(KEY_AVATAR_COLOR, "#7046D2") ?: "#7046D2"
+            (snapshotRef.get() ?: ensureLoaded(context)).avatarColor
         } catch (_: SecureStorageException) {
             "#7046D2"
         }
@@ -299,15 +519,22 @@ object SessionManager {
 
     fun getAvatarPath(context: Context): String? {
         return try {
-            getPrefs(context).getString(KEY_AVATAR_PATH, null)
+            (snapshotRef.get() ?: ensureLoaded(context)).avatarPath
         } catch (_: SecureStorageException) {
             null
         }
     }
 
     fun saveAvatarPath(context: Context, path: String?) {
-        runCatching {
-            getPrefs(context).edit().putString(KEY_AVATAR_PATH, path).apply()
+        synchronized(stateLock) {
+            val updatedSnap = runCatching {
+                val cur = snapshotRef.get() ?: readSnapshotFromPrefs(getPrefs(context))
+                getPrefs(context).edit().putString(KEY_AVATAR_PATH, path).apply()
+                cur.copy(avatarPath = path)
+            }.getOrNull()
+            if (updatedSnap != null) {
+                snapshotRef.set(updatedSnap)
+            }
         }
     }
 
@@ -366,5 +593,22 @@ object SessionManager {
 
     fun hasGeminiApiKey(context: Context): Boolean {
         return getEffectiveGeminiApiKey(context).isNotBlank()
+    }
+
+    @VisibleForTesting
+    internal fun resetForTest() {
+        awaitFlushForTest()
+        synchronized(stateLock) {
+            snapshotRef.set(null)
+            dirtyActivity.set(false)
+            pendingBgClear.set(false)
+            flushScheduled.set(false)
+            lastFlushElapsedMs.set(0L)
+        }
+    }
+
+    @VisibleForTesting
+    internal fun awaitFlushForTest() {
+        runCatching { flushExecutor.submit {}.get() }
     }
 }

@@ -40,8 +40,10 @@ import kotlin.math.ceil
 class LoginActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityLoginBinding
-    private lateinit var db: AppDatabase
+    @Volatile
+    private var db: AppDatabase? = null
 
+    private var isDatabaseInitializing = true
     private var isLockedSessionMode = false
     private var isPinUnlockMode = false
     private var isSecureStorageBlocked = false
@@ -88,40 +90,75 @@ class LoginActivity : AppCompatActivity() {
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        setupListeners()
+        setLoading(true)
+        binding.tvRegister.isEnabled = false
+        binding.tvRegister.alpha = 0.4f
+        binding.tvRestoreBackup.isEnabled = false
+        binding.tvRestoreBackup.alpha = 0.4f
+        initializeStorageAndDatabase()
+    }
+
+    private fun initializeStorageAndDatabase() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val healthy = SessionManager.isSecureStorageHealthy(this@LoginActivity)
+            if (!healthy) {
+                withContext(Dispatchers.Main) {
+                    if (isFinishing || isDestroyed) return@withContext
+                    isDatabaseInitializing = false
+                    isSecureStorageBlocked = true
+                    binding.progressBar.visibility = View.GONE
+                    binding.btnLogin.isEnabled = false
+                    binding.tvRegister.isEnabled = false
+                    binding.tvRegister.alpha = 0.4f
+                    binding.tvRestoreBackup.isEnabled = false
+                    binding.tvRestoreBackup.alpha = 0.4f
+                    showError(getString(R.string.keystore_unavailable_error))
+                }
+                return@launch
+            }
+
+            try {
+                val openedDb = AppDatabase.getDatabase(applicationContext)
+                withContext(Dispatchers.Main) {
+                    if (isFinishing || isDestroyed) return@withContext
+                    db = openedDb
+                    isDatabaseInitializing = false
+                    isDbRecoveryMode = false
+                    setLoading(false)
+                    binding.tvRegister.isEnabled = true
+                    binding.tvRegister.alpha = 1f
+                    binding.tvRestoreBackup.isEnabled = true
+                    binding.tvRestoreBackup.alpha = 1f
+                    evaluateSessionState()
+                }
+            } catch (_: DatabaseKeyException) {
+                withContext(Dispatchers.Main) {
+                    if (isFinishing || isDestroyed) return@withContext
+                    isDatabaseInitializing = false
+                    isDbRecoveryMode = true
+                    binding.progressBar.visibility = View.GONE
+                    binding.btnLogin.isEnabled = false
+                    binding.tvRegister.isEnabled = false
+                    binding.tvRegister.alpha = 0.4f
+                    binding.tvRestoreBackup.isEnabled = true
+                    binding.tvRestoreBackup.alpha = 1f
+                    showError(getString(R.string.db_recovery_required_error))
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (isDatabaseInitializing) return
         if (!SessionManager.isSecureStorageHealthy(this)) {
             isSecureStorageBlocked = true
-            setupListeners()
             binding.btnLogin.isEnabled = false
             binding.tvRegister.isEnabled = false
             binding.tvRegister.alpha = 0.4f
             binding.tvRestoreBackup.isEnabled = false
             binding.tvRestoreBackup.alpha = 0.4f
-            showError(getString(R.string.keystore_unavailable_error))
-            return
-        }
-
-        db = try {
-            AppDatabase.getDatabase(this)
-        } catch (_: DatabaseKeyException) {
-            isDbRecoveryMode = true
-            setupListeners()
-            binding.btnLogin.isEnabled = false
-            binding.tvRegister.isEnabled = false
-            binding.tvRegister.alpha = 0.4f
-            showError(getString(R.string.db_recovery_required_error))
-            return
-        }
-        setupListeners()
-        evaluateSessionState()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (!SessionManager.isSecureStorageHealthy(this)) {
-            isSecureStorageBlocked = true
-            binding.btnLogin.isEnabled = false
-            binding.tvRegister.isEnabled = false
-            binding.tvRegister.alpha = 0.4f
             showError(getString(R.string.keystore_unavailable_error))
             return
         }
@@ -145,7 +182,8 @@ class LoginActivity : AppCompatActivity() {
 
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val user = db.userDao().getUserById(userId)
+                val activeDb = requireDatabase()
+                val user = activeDb.userDao().getUserById(userId)
                 val revoked = user == null ||
                     SessionManager.revokeDemoSessionIfInvalid(this@LoginActivity, user.role, user.passwordHash)
                 if (revoked) {
@@ -158,7 +196,7 @@ class LoginActivity : AppCompatActivity() {
                     return@launch
                 }
 
-                val settings = db.settingsDao().getSettingsByUser(userId)
+                val settings = activeDb.settingsDao().getSettingsByUser(userId)
                 val biometricEnabled = settings?.biometricEnabled ?: false
                 val hasPin = AuthVault.hasAppPin(this@LoginActivity, userId)
                 val bioReady = biometricEnabled && BiometricCryptoManager.isProfileBiometricReady(this@LoginActivity, userId)
@@ -306,9 +344,10 @@ class LoginActivity : AppCompatActivity() {
                 strongBiometricAvailable = false
                 binding.btnBiometricUnlock.visibility = View.GONE
                 lifecycleScope.launch(Dispatchers.IO) {
-                    val currentSettings = db.settingsDao().getSettingsByUser(userId)
+                    val activeDb = requireDatabase()
+                    val currentSettings = activeDb.settingsDao().getSettingsByUser(userId)
                     if (currentSettings != null && currentSettings.biometricEnabled) {
-                        db.settingsDao().updateSettings(currentSettings.copy(biometricEnabled = false))
+                        activeDb.settingsDao().updateSettings(currentSettings.copy(biometricEnabled = false))
                     }
                 }
                 showError(getString(R.string.biometric_invalidated_notice))
@@ -450,17 +489,34 @@ class LoginActivity : AppCompatActivity() {
 
     fun onRegisterSuccess(registeredUsername: String) {
         if (isDbRecoveryMode) {
-            try {
-                db = AppDatabase.getDatabase(this)
-                isDbRecoveryMode = false
-                binding.btnLogin.isEnabled = true
-                binding.tvRegister.isEnabled = true
-                binding.tvRegister.alpha = 1f
-            } catch (_: DatabaseKeyException) {
-                showError(getString(R.string.db_recovery_required_error))
-                return
+            setLoading(true)
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    val recoveredDb = AppDatabase.getDatabase(applicationContext)
+                    withContext(Dispatchers.Main) {
+                        if (isFinishing || isDestroyed) return@withContext
+                        db = recoveredDb
+                        isDbRecoveryMode = false
+                        setLoading(false)
+                        binding.tvRegister.isEnabled = true
+                        binding.tvRegister.alpha = 1f
+                        finishRegisterSuccessUi(registeredUsername)
+                    }
+                } catch (_: DatabaseKeyException) {
+                    withContext(Dispatchers.Main) {
+                        if (isFinishing || isDestroyed) return@withContext
+                        binding.progressBar.visibility = View.GONE
+                        binding.btnLogin.isEnabled = false
+                        showError(getString(R.string.db_recovery_required_error))
+                    }
+                }
             }
+            return
         }
+        finishRegisterSuccessUi(registeredUsername)
+    }
+
+    private fun finishRegisterSuccessUi(registeredUsername: String) {
         if (isLockedSessionMode) {
             SessionManager.clearSession(this)
             enterFullLoginMode()
@@ -472,6 +528,7 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun attemptLoginOrUnlock() {
+        if (isDatabaseInitializing || isSecureStorageBlocked || isDbRecoveryMode) return
         if (isLockedSessionMode && isPinUnlockMode) {
             attemptPinUnlock()
         } else {
@@ -508,7 +565,8 @@ class LoginActivity : AppCompatActivity() {
         setLoading(true)
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val user = db.userDao().getUserById(userId)
+                val activeDb = requireDatabase()
+                val user = activeDb.userDao().getUserById(userId)
                 if (user == null || SessionManager.revokeDemoSessionIfInvalid(this@LoginActivity, user.role, user.passwordHash)) {
                     SessionManager.clearSession(this@LoginActivity)
                     withContext(Dispatchers.Main) {
@@ -575,8 +633,9 @@ class LoginActivity : AppCompatActivity() {
 
         lifecycleScope.launch(Dispatchers.IO) {
             try {
+                val activeDb = requireDatabase()
                 // Strict lookup by exact entered username only — no fallback to prior userId.
-                val user = db.userDao().getUserByUsername(username)
+                val user = activeDb.userDao().getUserByUsername(username)
                 if (user == null) {
                     val lockMs = AuthVault.recordFailedAttempt(this@LoginActivity, usernameScope)
                     withContext(Dispatchers.Main) {
@@ -614,7 +673,7 @@ class LoginActivity : AppCompatActivity() {
 
                 // Upgrade legacy SHA-256 hash to PBKDF2-HMAC-SHA-256 only after verifying password.
                 if (SecurityUtils.needsHashUpgrade(user.passwordHash)) {
-                    db.userDao().updateUser(user.copy(passwordHash = SecurityUtils.hashPassword(password)))
+                    activeDb.userDao().updateUser(user.copy(passwordHash = SecurityUtils.hashPassword(password)))
                 }
 
                 AuthVault.resetAttempts(this@LoginActivity, profileScope)
@@ -656,9 +715,14 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
+    private suspend fun requireDatabase(): AppDatabase =
+        db ?: withContext(Dispatchers.IO) {
+            AppDatabase.getDatabase(applicationContext).also { db = it }
+        }
+
     private suspend fun applyUserSettings(userId: Long) {
         val settings = withContext(Dispatchers.IO) {
-            db.settingsDao().getSettingsByUser(userId)
+            requireDatabase().settingsDao().getSettingsByUser(userId)
         }
         settings?.let {
             withContext(Dispatchers.Main) {

@@ -32,11 +32,11 @@ data class SelectedDaySummary(
 class TransactionsViewModel(context: Context, private val userId: Long) : ViewModel() {
 
     private val appContext = context.applicationContext
-    private val db = AppDatabase.getDatabase(appContext)
-    private val txDao = db.transactionDao()
-    private val accountDao = db.financialAccountDao()
-    private val settingsDao = db.settingsDao()
-    private val categoryDao = db.categoryDao()
+    private val db: AppDatabase by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppDatabase.getDatabase(appContext) }
+    private val txDao by lazy { db.transactionDao() }
+    private val accountDao by lazy { db.financialAccountDao() }
+    private val settingsDao by lazy { db.settingsDao() }
+    private val categoryDao by lazy { db.categoryDao() }
 
     private val _searchQuery = MutableLiveData("")
     private val _filterType = MutableLiveData("ALL")
@@ -47,10 +47,16 @@ class TransactionsViewModel(context: Context, private val userId: Long) : ViewMo
 
     val currency = MutableLiveData("VND")
     val accountCurrencyMap = MutableLiveData<Map<Long, String>>(emptyMap())
-    val accounts: LiveData<List<FinancialAccountEntity>> = accountDao.getAccountsByUser(userId)
-    val categories: LiveData<List<CategoryEntity>> = categoryDao.getCategoriesForUser(userId)
+    val accounts: LiveData<List<FinancialAccountEntity>> = liveData(Dispatchers.IO) {
+        emitSource(accountDao.getAccountsByUser(userId))
+    }
+    val categories: LiveData<List<CategoryEntity>> = liveData(Dispatchers.IO) {
+        emitSource(categoryDao.getCategoriesForUser(userId))
+    }
 
-    private val allUserTransactions: LiveData<List<TransactionEntity>> = txDao.getAllTransactions(userId)
+    private val allUserTransactions: LiveData<List<TransactionEntity>> = liveData(Dispatchers.IO) {
+        emitSource(txDao.getAllTransactions(userId))
+    }
 
     private val _filterCriteria = MediatorLiveData<TransactionFilterCriteria>().apply {
         fun update() {

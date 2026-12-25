@@ -13,6 +13,7 @@ import androidx.security.crypto.MasterKey
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -77,6 +78,15 @@ object AuthVault {
     @Volatile
     private var testPinProtector: PinEnvelopeProtector? = null
 
+    @Volatile
+    private var cachedMasterKey: MasterKey? = null
+
+    private val prefsCache = ConcurrentHashMap<String, SharedPreferences>()
+    private val prefsCacheLock = Any()
+
+    @Volatile
+    private var cachedBootCount: Int? = null
+
     @VisibleForTesting
     internal fun setTestProviders(
         prefsProvider: ((Context, String) -> SharedPreferences)?,
@@ -84,23 +94,46 @@ object AuthVault {
     ) {
         testPrefsProvider = prefsProvider
         testPinProtector = pinProtector
+        invalidatePrefsCache()
+        cachedBootCount = null
+        SessionManager.resetForTest()
+    }
+
+    internal fun invalidatePrefsCache(prefName: String? = null) {
+        if (prefName == null) {
+            prefsCache.clear()
+            cachedMasterKey = null
+        } else {
+            prefsCache.remove(prefName)
+        }
     }
 
     internal fun openEncryptedPrefs(context: Context, prefName: String): SharedPreferences {
         testPrefsProvider?.let { return it(context, prefName) }
-        return try {
-            val masterKey = MasterKey.Builder(context.applicationContext)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                context.applicationContext,
-                prefName,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        } catch (e: Exception) {
-            throw SecureStorageException("Secure Keystore storage is unavailable.", e)
+        prefsCache[prefName]?.let { return it }
+        synchronized(prefsCacheLock) {
+            testPrefsProvider?.let { return it(context, prefName) }
+            prefsCache[prefName]?.let { return it }
+            return try {
+                val appContext = context.applicationContext ?: context
+                val masterKey = cachedMasterKey ?: MasterKey.Builder(appContext)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                    .build()
+                    .also { cachedMasterKey = it }
+                val created = EncryptedSharedPreferences.create(
+                    appContext,
+                    prefName,
+                    masterKey,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                )
+                prefsCache[prefName] = created
+                created
+            } catch (e: Exception) {
+                cachedMasterKey = null
+                prefsCache.remove(prefName)
+                throw SecureStorageException("Secure Keystore storage is unavailable.", e)
+            }
         }
     }
 
@@ -232,11 +265,14 @@ object AuthVault {
     }
 
     fun readBootCount(context: Context): Int {
-        return try {
+        cachedBootCount?.let { return it }
+        val value = try {
             Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
         } catch (_: Exception) {
             0
         }
+        cachedBootCount = value
+        return value
     }
 
     private fun failCountKey(scope: String) = "fail_count_$scope"

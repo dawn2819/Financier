@@ -54,6 +54,7 @@ abstract class AppDatabase : RoomDatabase() {
         private const val MIGRATION_BACKUP_DIR = "pre_v6_encrypted_backup"
         private const val MIGRATION_BACKUP_TMP_DIR = "pre_v6_encrypted_backup_tmp"
         private const val V6_VERIFIED_MARKER = "schema_v6_verified.marker"
+        private const val V10_VERIFIED_MARKER = "schema_v10_verified.marker"
 
         @Volatile
         private var INSTANCE: AppDatabase? = null
@@ -460,6 +461,16 @@ abstract class AppDatabase : RoomDatabase() {
                     }
                 )
                 val instance = buildRoomInstance(appContext, activePassphrase, allowCreate = true)
+                try {
+                    instance.openHelper.writableDatabase
+                } catch (e: Exception) {
+                    runCatching { instance.close() }
+                    if (e is DatabaseKeyException) throw e
+                    throw DatabaseKeyException(
+                        "Existing encrypted database failed verification with Keystore-wrapped key.",
+                        e
+                    )
+                }
                 INSTANCE = instance
                 instance
             }
@@ -499,6 +510,7 @@ abstract class AppDatabase : RoomDatabase() {
                 File(appContext.noBackupFilesDir, MIGRATION_BACKUP_DIR).deleteRecursively()
                 File(appContext.noBackupFilesDir, MIGRATION_BACKUP_TMP_DIR).deleteRecursively()
                 File(appContext.noBackupFilesDir, V6_VERIFIED_MARKER).delete()
+                File(appContext.noBackupFilesDir, V10_VERIFIED_MARKER).delete()
 
                 runCatching { com.financier.app.common.SessionManager.clearSession(appContext) }
             }
@@ -541,15 +553,40 @@ abstract class AppDatabase : RoomDatabase() {
 
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         super.onOpen(db)
-                        verifyForeignKeys(db)
-                        if (!BuildConfig.DEBUG) {
+                        db.execSQL("PRAGMA foreign_keys = ON")
+                        if (!isSchemaV10Verified(appContext)) {
+                            verifyForeignKeys(db)
+                            markSchemaV10Verified(appContext)
+                        }
+                        if (!BuildConfig.DEBUG && hasUnrevokedPrivilegedAccounts(db)) {
                             revokeDemoPrivilegesAndCredentials(db)
                         }
                         markMigrationV6Verified(appContext)
-                        DatabaseRekeyCoordinator.markDatabaseActive(appContext)
+                        DatabaseRekeyCoordinator.markDatabaseActive(appContext, verifiedSchemaVersion = 10)
                     }
                 })
                 .build()
+        }
+
+        private fun hasUnrevokedPrivilegedAccounts(db: SupportSQLiteDatabase): Boolean {
+            db.query(
+                "SELECT 1 FROM `users` WHERE LOWER(`role`) != 'user' OR `password_hash` = ? LIMIT 1",
+                arrayOf<Any>(SecurityUtils.LEGACY_DEMO_DAWN_HASH)
+            ).use { cursor ->
+                return cursor.moveToFirst()
+            }
+        }
+
+        private fun isSchemaV10Verified(context: Context): Boolean {
+            return File(context.noBackupFilesDir, V10_VERIFIED_MARKER).exists()
+        }
+
+        private fun markSchemaV10Verified(context: Context) {
+            val marker = File(context.noBackupFilesDir, V10_VERIFIED_MARKER)
+            if (!marker.exists()) {
+                marker.parentFile?.mkdirs()
+                marker.writeText("v10")
+            }
         }
 
         private fun verifyForeignKeys(db: SupportSQLiteDatabase) {

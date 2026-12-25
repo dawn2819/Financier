@@ -78,8 +78,8 @@ object DatabaseRekeyCoordinator {
 
     private fun backend(): Backend = testBackend ?: AndroidSqlCipherBackend
 
-    fun markDatabaseActive(context: Context) {
-        writeState(File(context.noBackupFilesDir, REKEY_STATE_FILE), STATE_ACTIVE)
+    fun markDatabaseActive(context: Context, verifiedSchemaVersion: Int = -1) {
+        writeState(File(context.noBackupFilesDir, REKEY_STATE_FILE), STATE_ACTIVE, verifiedSchemaVersion)
     }
 
     fun resolvePassphraseAndMigrateIfNeeded(
@@ -121,12 +121,18 @@ object DatabaseRekeyCoordinator {
         if (hasEnvelope) {
             val activeKey = DatabaseKeyManager.unwrapKey(context)
             if (dbExists) {
+                val stateJson = readStateJson(stateFile)
+                val verifiedSchema = stateJson?.optInt("schemaVersion", -1) ?: -1
+                if (testBackend == null && currentState == STATE_ACTIVE && verifiedSchema == targetVersion && !tmpFile.exists()) {
+                    // Normal launch on active schema: Room + SQLCipher decrypts and verifies DB in a single open pass.
+                    return activeKey
+                }
                 val version = backend().canOpenWithPassphrase(context, dbFile, activeKey)
                     ?: throw DatabaseKeyException("Existing encrypted database failed verification with Keystore-wrapped key.")
                 if (version in 5 until targetVersion) {
                     schemaUpgradeAction(activeKey)
                 }
-                writeState(stateFile, STATE_ACTIVE)
+                writeState(stateFile, STATE_ACTIVE, targetVersion)
                 return activeKey
             } else {
                 // Only valid if first-install Room DB hasn't been materialized yet.
@@ -201,7 +207,7 @@ object DatabaseRekeyCoordinator {
                 expectedFingerprint = baseline
             )
 
-            writeState(stateFile, STATE_ACTIVE)
+            writeState(stateFile, STATE_ACTIVE, targetVersion)
             backupDir.deleteRecursively()
             deleteDbAndSidecars(tmpFile)
             return persistedKey
@@ -240,7 +246,7 @@ object DatabaseRekeyCoordinator {
             expectedFingerprint = null
         )
 
-        writeState(stateFile, STATE_ACTIVE)
+        writeState(stateFile, STATE_ACTIVE, targetVersion)
         backupDir.deleteRecursively()
         deleteDbAndSidecars(tmpFile)
         return persistedKey
@@ -307,21 +313,28 @@ object DatabaseRekeyCoordinator {
         dbSidecars(dbFile).forEach { if (it.exists()) it.delete() }
     }
 
-    private fun readState(stateFile: File): String? {
+    private fun readStateJson(stateFile: File): JSONObject? {
         if (!stateFile.exists()) return null
         return try {
-            JSONObject(stateFile.readText(StandardCharsets.UTF_8)).optString("state").takeIf { it.isNotBlank() }
+            JSONObject(stateFile.readText(StandardCharsets.UTF_8))
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun writeState(stateFile: File, state: String) {
+    private fun readState(stateFile: File): String? {
+        return readStateJson(stateFile)?.optString("state")?.takeIf { it.isNotBlank() }
+    }
+
+    private fun writeState(stateFile: File, state: String, verifiedSchemaVersion: Int = -1) {
         stateFile.parentFile?.mkdirs()
         val tmp = File(stateFile.parentFile, "${REKEY_STATE_FILE}.tmp")
         val content = JSONObject().apply {
             put("version", 1)
             put("state", state)
+            if (verifiedSchemaVersion > 0) {
+                put("schemaVersion", verifiedSchemaVersion)
+            }
         }.toString()
         tmp.writeText(content, StandardCharsets.UTF_8)
         if (stateFile.exists()) stateFile.delete()

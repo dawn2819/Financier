@@ -27,8 +27,6 @@ import kotlinx.coroutines.withContext
 
 class RegisterDialog : BottomSheetDialogFragment() {
 
-    private lateinit var db: AppDatabase
-
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         return BottomSheetDialog(requireContext(), R.style.Theme_Financier).apply {
             ScreenSecurityHelper.applySecureFlags(window)
@@ -45,7 +43,6 @@ class RegisterDialog : BottomSheetDialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        db = AppDatabase.getDatabase(requireContext())
 
         val etDisplayName = view.findViewById<TextInputEditText>(R.id.et_display_name)
         val etUsername = view.findViewById<TextInputEditText>(R.id.et_reg_username)
@@ -53,28 +50,32 @@ class RegisterDialog : BottomSheetDialogFragment() {
         val btnSave = view.findViewById<MaterialButton>(R.id.btn_register_save)
 
         btnSave.setOnClickListener {
+            val appCtx = requireContext().applicationContext
             val displayName = etDisplayName.text.toString().trim()
             val username = etUsername.text.toString().trim().lowercase()
             val password = etPassword.text.toString()
 
             if (displayName.isEmpty() || username.isEmpty() || password.isEmpty()) {
-                Toast.makeText(context, R.string.error_empty_fields, Toast.LENGTH_SHORT).show()
+                Toast.makeText(appCtx, R.string.error_empty_fields, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             if (!Constants.isValidUsername(username)) {
-                Toast.makeText(context, R.string.username_invalid_format, Toast.LENGTH_LONG).show()
+                Toast.makeText(appCtx, R.string.username_invalid_format, Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             if (password.length < 8) {
-                Toast.makeText(context, R.string.password_min_length_error, Toast.LENGTH_SHORT).show()
+                Toast.makeText(appCtx, R.string.password_min_length_error, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
+            btnSave.isEnabled = false
             lifecycleScope.launch(Dispatchers.IO) {
+                val db = AppDatabase.getDatabase(appCtx)
                 val existing = db.userDao().getUserByUsername(username)
                 if (existing != null) {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, R.string.error_username_taken, Toast.LENGTH_SHORT).show()
+                        btnSave.isEnabled = true
+                        Toast.makeText(appCtx, R.string.error_username_taken, Toast.LENGTH_SHORT).show()
                     }
                     return@launch
                 }
@@ -88,7 +89,7 @@ class RegisterDialog : BottomSheetDialogFragment() {
                 )
                 db.withTransaction {
                     val newUserId = db.userDao().insertUser(user)
-                    CategoryCatalog.ensureDefaultsForUser(db.categoryDao(), newUserId, context)
+                    CategoryCatalog.ensureDefaultsForUser(db.categoryDao(), newUserId, appCtx)
 
                     // Tạo settings mặc định
                     db.settingsDao().insertSettings(AppSettingsEntity(userId = newUserId, language = "vi", currency = "VND"))
@@ -107,9 +108,9 @@ class RegisterDialog : BottomSheetDialogFragment() {
                 }
 
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Đăng ký thành công! Hãy đăng nhập.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(appCtx, "Đăng ký thành công! Hãy đăng nhập.", Toast.LENGTH_SHORT).show()
                     (activity as? LoginActivity)?.onRegisterSuccess(username)
-                    dismiss()
+                    dismissAllowingStateLoss()
                 }
             }
         }

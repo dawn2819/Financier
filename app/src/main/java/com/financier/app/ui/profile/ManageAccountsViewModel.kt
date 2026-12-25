@@ -17,10 +17,12 @@ class ManageAccountsViewModel(context: Context, private val userId: Long) : View
     enum class AccountRemoveOutcome { ARCHIVED, DELETED, DENIED }
 
     private val appContext = context.applicationContext
-    private val db = AppDatabase.getDatabase(appContext)
-    private val accountDao = db.financialAccountDao()
+    private val db: AppDatabase by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppDatabase.getDatabase(appContext) }
+    private val accountDao by lazy { db.financialAccountDao() }
 
-    val accounts: LiveData<List<FinancialAccountEntity>> = accountDao.getAccountsByUser(userId)
+    val accounts: LiveData<List<FinancialAccountEntity>> = liveData(Dispatchers.IO) {
+        emitSource(accountDao.getAccountsByUser(userId))
+    }
 
     fun addAccount(
         name: String,

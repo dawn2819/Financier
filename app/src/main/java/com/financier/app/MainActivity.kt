@@ -43,30 +43,32 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val userId = SessionManager.getUserId(this)
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val db = AppDatabase.getDatabase(this@MainActivity)
-                val user = db.userDao().getUserById(userId)
-                if (user == null ||
-                    SessionManager.revokeDemoSessionIfInvalid(this@MainActivity, user.role, user.passwordHash)
-                ) {
-                    SessionManager.clearSession(this@MainActivity)
+        if (SessionManager.isLoggedIn(this)) {
+            val userId = SessionManager.getUserId(this)
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    val db = AppDatabase.getDatabase(this@MainActivity)
+                    val user = db.userDao().getUserById(userId)
+                    if (user == null ||
+                        SessionManager.revokeDemoSessionIfInvalid(this@MainActivity, user.role, user.passwordHash)
+                    ) {
+                        SessionManager.clearSession(this@MainActivity)
+                        withContext(Dispatchers.Main) {
+                            FinanceWidgetProvider.updateAll(this@MainActivity)
+                            redirectToLogin(forwardExtras = false)
+                        }
+                        return@launch
+                    }
+                    val settings = db.settingsDao().getSettingsByUser(userId)
                     withContext(Dispatchers.Main) {
+                        AppThemePreferences.apply(this@MainActivity, settings?.darkMode)
+                    }
+                } catch (_: Exception) {
+                    withContext(Dispatchers.Main) {
+                        SessionManager.lockSession(this@MainActivity)
                         FinanceWidgetProvider.updateAll(this@MainActivity)
                         redirectToLogin(forwardExtras = false)
                     }
-                    return@launch
-                }
-                val settings = db.settingsDao().getSettingsByUser(userId)
-                withContext(Dispatchers.Main) {
-                    AppThemePreferences.apply(this@MainActivity, settings?.darkMode)
-                }
-            } catch (_: Exception) {
-                withContext(Dispatchers.Main) {
-                    SessionManager.lockSession(this@MainActivity)
-                    FinanceWidgetProvider.updateAll(this@MainActivity)
-                    redirectToLogin(forwardExtras = false)
                 }
             }
         }
@@ -77,8 +79,19 @@ class MainActivity : AppCompatActivity() {
         setupNavigation()
         DailyNewsScheduler.scheduleDaily8AM(this)
 
-        if (DeviceEnvironmentAdvisor.assess(this).level == DeviceEnvironmentAdvisor.AdvisoryLevel.ROOT_SUSPECTED) {
-            android.widget.Toast.makeText(this, R.string.device_env_root_toast, android.widget.Toast.LENGTH_LONG).show()
+        lifecycleScope.launch(Dispatchers.Default) {
+            val assessment = DeviceEnvironmentAdvisor.assess(applicationContext)
+            if (assessment.level == DeviceEnvironmentAdvisor.AdvisoryLevel.ROOT_SUSPECTED) {
+                withContext(Dispatchers.Main) {
+                    if (!isFinishing && !isDestroyed) {
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            R.string.device_env_root_toast,
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
         }
     }
 
@@ -218,6 +231,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         inactivityHandler.removeCallbacks(inactivityRunnable)
+        SessionManager.flushActivity(this)
         AppAudio.pauseMusic()
         super.onPause()
     }

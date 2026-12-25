@@ -20,11 +20,11 @@ import java.util.TimeZone
 class DashboardViewModel(context: Context, private val userId: Long) : ViewModel() {
 
     private val appContext = context.applicationContext
-    private val db = AppDatabase.getDatabase(appContext)
-    private val txDao = db.transactionDao()
-    private val accountDao = db.financialAccountDao()
-    private val settingsDao = db.settingsDao()
-    private val categoryDao = db.categoryDao()
+    private val db: AppDatabase by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppDatabase.getDatabase(appContext) }
+    private val txDao by lazy { db.transactionDao() }
+    private val accountDao by lazy { db.financialAccountDao() }
+    private val settingsDao by lazy { db.settingsDao() }
+    private val categoryDao by lazy { db.categoryDao() }
 
     private var loadJob: Job? = null
 
