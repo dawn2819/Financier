@@ -32,19 +32,18 @@ A finance management app for Android built with Kotlin, featuring a sakura-inspi
 - Category breakdown list with percentages
 - Export reports to PDF or UTF-8 CSV
 
-### 🤖 AI Chat (Gemini)
-- Financial advice powered by Google Gemini 1.5 Flash
-- Context-aware — injects user's real financial data
-- Uses account-currency converted balance, monthly totals, and top spending categories
-- Offline fallback with keyword-based responses
+### 🤖 AI Chat (Gemini BYOK)
+- Financial advice powered by Google Gemini (`gemini-2.5-flash` / `gemini-2.0-flash` / `gemini-2.5-flash-lite`) via per-profile user-supplied API key
+- Context-aware — injects aggregated, secret-scrubbed ledger summaries under `<USER_QUERY_DATA>` guardrails
+- Offline fallback with keyword-based responses and confirmation-gated `AiActionManager` drafts
 - Quick action chips
 
 ### 👤 Profile & Settings
-- Dark mode toggle
+- Dark mode switcher synced across `AppThemePreferences` and database settings
 - Language switcher (Vietnamese / English)
-- Currency switcher (VND ₫ / USD $)
-- Manage financial accounts (Cash, Bank, E-Wallet)
-- Biometric toggle
+- Currency switcher (`VND ₫` / `USD $`) with creation-time locked budget currencies
+- Manage & soft-archive financial accounts (Cash, Bank, Credit Card, E-Wallet)
+- `BIOMETRIC_STRONG` + 6-digit App PIN unlock, `.fnbak` encrypted backup & recovery
 - Sign out
 
 ## 🛠 Tech Stack
@@ -52,38 +51,39 @@ A finance management app for Android built with Kotlin, featuring a sakura-inspi
 | Layer | Technology |
 |-------|-----------|
 | Language | Kotlin |
-| Architecture | MVVM + LiveData |
-| Database | Room + SQLCipher (encrypted) |
-| Networking | Retrofit + OkHttp |
+| Architecture | MVVM + LiveData + Repository |
+| Database | Room (Schema v10 + explicit migrations) + SQLCipher (256-bit Keystore-wrapped key) |
+| Session & Security | In-memory `SessionCache` + `EncryptedSharedPreferences` + Tink + `FLAG_SECURE` |
+| Networking | Retrofit + OkHttp (`MODERN_TLS` / `RESTRICTED_TLS`) |
 | Charts | MPAndroidChart |
-| UI | Material Design 3 (Dark Theme) |
+| UI | Material Design 3 (Sakura Light & Dark) |
 | Navigation | Jetpack Navigation Component |
-| AI | Google Gemini 1.5 Flash API |
+| AI | Google Gemini API (BYOK) |
 
 ## 🚀 Getting Started
 
 ### Prerequisites
-- Android Studio Hedgehog (2023.1.1) or later
-- JDK 11+
+- Android Studio Hedgehog / Ladybug or later
+- JDK 17 or 21
 - Android SDK 34
-- Pixel 7 emulator (API 30+)
+- Android emulator or device (API 30+)
 
 ### Setup
-1. Clone the repo:
-   ```bash
-   git clone https://github.com/YOUR_USERNAME/Financier.git
-   ```
+1. Clone the repo and open `Financier-main/`.
 
-2. Add Gemini API key to `local.properties`:
+2. *(Optional, Debug builds only)* Add a Gemini API key to `local.properties`:
    ```properties
    gemini.api.key=YOUR_GEMINI_API_KEY
    ```
 
-3. Open in Android Studio → Sync Gradle → Run
+3. Run unit tests & release lint:
+   ```bash
+   ./gradlew --no-daemon :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintRelease
+   ```
 
-### Default Login
-- **Username:** `dawn`
-- **Password:** `dawn123`
+### Authentication
+- **Debug builds** seed local sample profiles for development testing.
+- **Release builds** revoke demo/admin privileges and require registering a local profile (8+ char password, optional App PIN & `BIOMETRIC_STRONG`) or restoring an encrypted `.fnbak` backup.
 
 ## 📁 Project Structure
 
