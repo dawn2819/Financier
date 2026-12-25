@@ -118,6 +118,8 @@ class P3SecurityAndFeatureTest {
             assertTrue(novRange.contains(nov1Early))
             assertTrue(novRange.contains(nov30Late))
             assertFalse("End bound must be exclusive", novRange.contains(dec1Exact))
+            assertTrue(DateFormatter.isSameLocalDay(nov1Early, nov1Early + 22 * 3600_000L, tzVn))
+            assertFalse(DateFormatter.isSameLocalDay(nov1Early, nov1Early + 24 * 3600_000L, tzVn))
 
             val customFood = db.categoryDao().getCategoryByCodeForUser(userId, "EXPENSE", "food")!!
             val customSalary = db.categoryDao().getCategoryByCodeForUser(userId, "INCOME", "salary")!!

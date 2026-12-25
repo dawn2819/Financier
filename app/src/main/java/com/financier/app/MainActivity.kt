@@ -36,7 +36,6 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ScreenSecurityHelper.applySecureWindow(this)
         AppThemePreferences.apply(this)
-        requestHighRefreshRate()
 
         if (!SessionManager.isSessionUnlocked(this)) {
             redirectToLogin()
@@ -117,20 +116,6 @@ class MainActivity : AppCompatActivity() {
         }
         startActivity(loginIntent)
         finish()
-    }
-
-    private fun requestHighRefreshRate() {
-        try {
-            val display = this.display
-            val modes = display?.supportedModes
-            val maxRefreshRateMode = modes?.maxByOrNull { it.refreshRate }
-            if (maxRefreshRateMode != null) {
-                val params = window.attributes
-                params.preferredDisplayModeId = maxRefreshRateMode.modeId
-                window.attributes = params
-            }
-        } catch (_: Exception) {
-        }
     }
 
     private fun setupNavigation() {

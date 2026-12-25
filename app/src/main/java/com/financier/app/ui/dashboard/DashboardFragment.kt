@@ -35,6 +35,8 @@ class DashboardFragment : Fragment() {
     private lateinit var viewModel: DashboardViewModel
     private lateinit var transactionAdapter: TransactionAdapter
     private var isFirstLoad = true
+    private var hasAnimatedCard = false
+    private var hasAnimatedChart = false
     private var currentCurrency = "VND"
 
     override fun onCreateView(
@@ -206,8 +208,9 @@ class DashboardFragment : Fragment() {
 
         viewModel.balance.observe(viewLifecycleOwner) { balance ->
             binding.tvBalance.text = CurrencyFormatter.format(balance ?: 0.0, currentCurrency)
-            // Animate balance text on first load
-            if (isFirstLoad) {
+            // Animate balance card once on initial display
+            if (!hasAnimatedCard) {
+                hasAnimatedCard = true
                 animateCardEntry(binding.tvBalance.parent.parent as? View)
             }
         }
@@ -225,8 +228,11 @@ class DashboardFragment : Fragment() {
         }
 
         viewModel.recentTransactions.observe(viewLifecycleOwner) { transactions ->
+            val animateInitial = isFirstLoad
             transactionAdapter.submitList(transactions) {
-                binding.rvRecentTransactions.scheduleLayoutAnimation()
+                if (animateInitial && _binding != null) {
+                    binding.rvRecentTransactions.scheduleLayoutAnimation()
+                }
             }
             binding.tvDashboardEmpty.visibility = if (transactions.isEmpty()) View.VISIBLE else View.GONE
             binding.rvRecentTransactions.visibility = if (transactions.isEmpty()) View.GONE else View.VISIBLE
@@ -278,8 +284,12 @@ class DashboardFragment : Fragment() {
             }
             xAxis.valueFormatter = IndexAxisValueFormatter(labels)
             xAxis.labelCount = labels.size
-            animateY(800)
-            invalidate()
+            if (!hasAnimatedChart) {
+                hasAnimatedChart = true
+                animateY(800)
+            } else {
+                invalidate()
+            }
         }
     }
 
@@ -293,6 +303,9 @@ class DashboardFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        isFirstLoad = true
+        hasAnimatedCard = false
+        hasAnimatedChart = false
         _binding = null
     }
 }

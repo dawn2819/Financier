@@ -34,6 +34,9 @@ class ReportsFragment : Fragment() {
     private lateinit var viewModel: ReportsViewModel
     private lateinit var breakdownAdapter: CategoryBreakdownAdapter
     private var currentCurrency = "VND"
+    private var skipInitialResumeReload = false
+    private var hasAnimatedPie = false
+    private var hasAnimatedBar = false
 
     private val createPdfLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/pdf")
@@ -109,6 +112,7 @@ class ReportsFragment : Fragment() {
 
         val userId = SessionManager.getUserId(requireContext())
         viewModel = ViewModelProvider(this, ReportsViewModel.Factory(requireContext(), userId))[ReportsViewModel::class.java]
+        skipInitialResumeReload = true
 
         setupCharts()
         setupFilters()
@@ -232,9 +236,6 @@ class ReportsFragment : Fragment() {
             viewModel.totalExpense.value?.let { expense ->
                 binding.tvTotalExpense.text = "-${CurrencyFormatter.format(expense, currency)}"
             }
-            viewModel.categorySpending.value?.let { items ->
-                updatePieChart(items)
-            }
         }
 
         viewModel.totalIncome.observe(viewLifecycleOwner) { income ->
@@ -296,8 +297,12 @@ class ReportsFragment : Fragment() {
         binding.pieChart.centerText = CurrencyFormatter.formatShort(items.sumOf { it.amount }, currentCurrency)
         binding.pieChart.setCenterTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.on_surface))
         binding.pieChart.setCenterTextSize(16f)
-        binding.pieChart.animateY(800)
-        binding.pieChart.invalidate()
+        if (!hasAnimatedPie) {
+            hasAnimatedPie = true
+            binding.pieChart.animateY(800)
+        } else {
+            binding.pieChart.invalidate()
+        }
     }
 
     private fun updateBarChart(data: List<MonthlyComparison>) {
@@ -332,15 +337,28 @@ class ReportsFragment : Fragment() {
             xAxis.axisMinimum = 0f
             xAxis.axisMaximum = data.size.toFloat()
             groupBars(0f, 0.2f, 0.05f)
-            animateY(800)
-            invalidate()
+            if (!hasAnimatedBar) {
+                hasAnimatedBar = true
+                animateY(800)
+            } else {
+                invalidate()
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
+        if (skipInitialResumeReload) {
+            skipInitialResumeReload = false
+            return
+        }
         viewModel.loadData()
     }
 
-    override fun onDestroyView() { super.onDestroyView(); _binding = null }
+    override fun onDestroyView() {
+        super.onDestroyView()
+        hasAnimatedPie = false
+        hasAnimatedBar = false
+        _binding = null
+    }
 }

@@ -19,6 +19,7 @@ class BudgetFragment : Fragment() {
     private lateinit var viewModel: BudgetViewModel
     private lateinit var adapter: BudgetAdapter
     private var currentCurrency = "VND"
+    private var skipInitialResumeReload = false
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentBudgetBinding.inflate(inflater, container, false)
@@ -30,6 +31,7 @@ class BudgetFragment : Fragment() {
 
         val userId = SessionManager.getUserId(requireContext())
         viewModel = ViewModelProvider(this, BudgetViewModel.Factory(requireContext(), userId))[BudgetViewModel::class.java]
+        skipInitialResumeReload = true
 
         setupRecyclerView()
         setupClickListeners()
@@ -138,6 +140,10 @@ class BudgetFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        if (skipInitialResumeReload) {
+            skipInitialResumeReload = false
+            return
+        }
         viewModel.loadBudgets()
     }
 

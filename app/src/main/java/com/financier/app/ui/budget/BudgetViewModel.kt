@@ -12,6 +12,7 @@ import com.financier.app.data.repository.BudgetAlertManager
 import com.financier.app.data.repository.LedgerRepository
 import com.financier.app.data.repository.TransactionFilter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
@@ -42,6 +43,8 @@ class BudgetViewModel(context: Context, private val userId: Long) : ViewModel() 
     private val accountDao by lazy { db.financialAccountDao() }
     private val settingsDao by lazy { db.settingsDao() }
     private val categoryDao by lazy { db.categoryDao() }
+
+    private var loadJob: Job? = null
 
     private val _currentMonth = MutableLiveData<Int>()
     private val _currentYear = MutableLiveData<Int>()
@@ -90,7 +93,8 @@ class BudgetViewModel(context: Context, private val userId: Long) : ViewModel() 
         val month = _currentMonth.value ?: return
         val year = _currentYear.value ?: return
 
-        viewModelScope.launch(Dispatchers.IO) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch(Dispatchers.IO) {
             val settings = settingsDao.getSettingsByUser(userId)
             val targetCurrency = settings?.currency ?: "VND"
             val scale = MoneyValidator.scaleForCurrency(targetCurrency)

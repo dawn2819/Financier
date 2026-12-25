@@ -107,31 +107,39 @@ class TransactionsViewModel(context: Context, private val userId: Long) : ViewMo
     }
 
     val selectedDaySummary: LiveData<SelectedDaySummary?> = MediatorLiveData<SelectedDaySummary?>().apply {
+        var summaryJob: Job? = null
         fun recompute() {
             val day = _selectedDay.value
             val period = _filterPeriod.value
             if (day == null || period != TransactionPeriod.SELECTED_DAY) {
+                summaryJob?.cancel()
                 value = null
                 return
             }
             val targetCurrency = currency.value ?: "VND"
-            val scale = MoneyValidator.scaleForCurrency(targetCurrency)
             val accMap = accountCurrencyMap.value.orEmpty()
             val filtered = transactions.value.orEmpty()
-            var incomeBd = BigDecimal.ZERO
-            var expenseBd = BigDecimal.ZERO
-            for (tx in filtered) {
-                val accCur = accMap[tx.accountId] ?: "VND"
-                val converted = MoneyValidator.convertExact(tx.amount, accCur, targetCurrency)
-                if (tx.type == "INCOME") incomeBd = incomeBd.add(converted)
-                else if (tx.type == "EXPENSE") expenseBd = expenseBd.add(converted)
+            summaryJob?.cancel()
+            summaryJob = viewModelScope.launch {
+                val summary = withContext(Dispatchers.Default) {
+                    val scale = MoneyValidator.scaleForCurrency(targetCurrency)
+                    var incomeBd = BigDecimal.ZERO
+                    var expenseBd = BigDecimal.ZERO
+                    for (tx in filtered) {
+                        val accCur = accMap[tx.accountId] ?: "VND"
+                        val converted = MoneyValidator.convertExact(tx.amount, accCur, targetCurrency)
+                        if (tx.type == "INCOME") incomeBd = incomeBd.add(converted)
+                        else if (tx.type == "EXPENSE") expenseBd = expenseBd.add(converted)
+                    }
+                    SelectedDaySummary(
+                        day = day,
+                        income = incomeBd.setScale(scale, RoundingMode.HALF_UP).toDouble(),
+                        expense = expenseBd.setScale(scale, RoundingMode.HALF_UP).toDouble(),
+                        currency = targetCurrency
+                    )
+                }
+                this@apply.value = summary
             }
-            value = SelectedDaySummary(
-                day = day,
-                income = incomeBd.setScale(scale, RoundingMode.HALF_UP).toDouble(),
-                expense = expenseBd.setScale(scale, RoundingMode.HALF_UP).toDouble(),
-                currency = targetCurrency
-            )
         }
         addSource(transactions) { recompute() }
         addSource(_selectedDay) { recompute() }

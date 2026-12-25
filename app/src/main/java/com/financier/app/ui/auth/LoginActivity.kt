@@ -85,7 +85,6 @@ class LoginActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ScreenSecurityHelper.applySecureWindow(this)
         AppThemePreferences.apply(this)
-        requestHighRefreshRate()
 
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -735,20 +734,6 @@ class LoginActivity : AppCompatActivity() {
     private fun showLockoutError(remainingMs: Long) {
         val seconds = ceil(remainingMs / 1000.0).toLong().coerceAtLeast(1L)
         showError(getString(R.string.lockout_wait_seconds, seconds))
-    }
-
-    private fun requestHighRefreshRate() {
-        try {
-            val display = this.display
-            val modes = display?.supportedModes
-            val maxRefreshRateMode = modes?.maxByOrNull { it.refreshRate }
-            if (maxRefreshRateMode != null) {
-                val params = window.attributes
-                params.preferredDisplayModeId = maxRefreshRateMode.modeId
-                window.attributes = params
-            }
-        } catch (_: Exception) {
-        }
     }
 
     private fun playEntryAnimation() {

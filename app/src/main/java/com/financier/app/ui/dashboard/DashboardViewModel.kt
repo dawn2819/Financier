@@ -62,7 +62,9 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
     private val _accountCurrencyMap = MutableLiveData<Map<Long, String>>()
     val accountCurrencyMap: LiveData<Map<Long, String>> = _accountCurrencyMap
 
-    val categories: LiveData<List<CategoryEntity>> = categoryDao.getCategoriesForUser(userId)
+    val categories: LiveData<List<CategoryEntity>> = liveData(Dispatchers.IO) {
+        emitSource(categoryDao.getCategoriesForUser(userId))
+    }
 
     val recentTransactions: LiveData<List<TransactionEntity>> = _selectedAccountId.switchMap { accountId ->
         if (accountId == -1L) txDao.getRecentTransactions(userId)
@@ -110,7 +112,7 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
             val income = incomeBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
             val expense = expenseBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
 
-            val allTxList = txDao.getAllTransactionsSync(userId)
+            val accountSums = txDao.getAccountBalanceSums(userId)
                 .filter { selectedAccountId == -1L || it.accountId == selectedAccountId }
             var initialBalanceBd = BigDecimal.ZERO
             for (acc in filteredAccounts) {
@@ -119,10 +121,11 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
                 )
             }
             var netTxBd = BigDecimal.ZERO
-            for (tx in allTxList) {
-                val accCurrency = accountCurrencyMap[tx.accountId] ?: "VND"
-                val converted = MoneyValidator.convertExact(tx.amount, accCurrency, targetCurrency)
-                if (tx.type == "INCOME") {
+            for (sumRow in accountSums) {
+                val accCurrency = accountCurrencyMap[sumRow.accountId] ?: "VND"
+                val sumBd = BigDecimal.valueOf(sumRow.totalCents, 2)
+                val converted = MoneyValidator.convertExact(sumBd.toDouble(), accCurrency, targetCurrency)
+                if (sumRow.type == "INCOME") {
                     netTxBd = netTxBd.add(converted)
                 } else {
                     netTxBd = netTxBd.subtract(converted)
@@ -131,27 +134,23 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
             val totalBalance = initialBalanceBd.add(netTxBd).setScale(scale, RoundingMode.HALF_UP).toDouble()
 
             val todayRange = DateFormatter.dayRangeFromTimestamp(nowMs, tz)
-            val todayTxList = txDao.getTransactionsInRangeSync(
-                userId,
-                todayRange.startInclusiveMs,
-                todayRange.endExclusiveMs
-            ).filter { selectedAccountId == -1L || it.accountId == selectedAccountId }
-            var dailyBd = BigDecimal.ZERO
-            for (tx in todayTxList) {
-                if (tx.type == "EXPENSE") {
-                    val accCurrency = accountCurrencyMap[tx.accountId] ?: "VND"
-                    dailyBd = dailyBd.add(MoneyValidator.convertExact(tx.amount, accCurrency, targetCurrency))
-                }
-            }
-            val daily = dailyBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
-
             // Unified 7-day rolling period: [start of (today - 6 days), start of tomorrow)
+            // Always covers todayRange, so daily spending is derived cleanly without a duplicate query.
             val weeklyRange = DateFormatter.rollingDaysRange(7, nowMs, tz)
             val weeklyTxList = txDao.getTransactionsInRangeSync(
                 userId,
                 weeklyRange.startInclusiveMs,
                 weeklyRange.endExclusiveMs
             ).filter { selectedAccountId == -1L || it.accountId == selectedAccountId }
+
+            var dailyBd = BigDecimal.ZERO
+            for (tx in weeklyTxList) {
+                if (tx.type == "EXPENSE" && todayRange.contains(tx.dateMs)) {
+                    val accCurrency = accountCurrencyMap[tx.accountId] ?: "VND"
+                    dailyBd = dailyBd.add(MoneyValidator.convertExact(tx.amount, accCurrency, targetCurrency))
+                }
+            }
+            val daily = dailyBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
 
             val days = (0..6).map { i ->
                 Calendar.getInstance(tz).apply {
@@ -205,7 +204,9 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
                 _weeklyTrend.value = trendData
                 _accountName.value = if (selectedAccountId == -1L) "" else selAccount?.name ?: "Tài khoản"
                 _accounts.value = accounts
-                _selectedAccountId.value = selectedAccountId
+                if (_selectedAccountId.value != selectedAccountId) {
+                    _selectedAccountId.value = selectedAccountId
+                }
             }
         }
     }

@@ -85,7 +85,7 @@ class TransactionAdapter(
     private fun startsDateGroup(position: Int): Boolean {
         val item = getItem(position)
         return position == 0 ||
-            DateFormatter.formatDate(getItem(position - 1).dateMs) != DateFormatter.formatDate(item.dateMs)
+            !DateFormatter.isSameLocalDay(getItem(position - 1).dateMs, item.dateMs)
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {

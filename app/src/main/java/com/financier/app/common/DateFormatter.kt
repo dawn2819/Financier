@@ -27,6 +27,24 @@ object DateFormatter {
         SimpleDateFormat("EEE", Locale.getDefault())
     }
 
+    private val calendarThreadLocal = ThreadLocal.withInitial {
+        Calendar.getInstance()
+    }
+
+    fun isSameLocalDay(
+        aMs: Long,
+        bMs: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Boolean {
+        val cal = calendarThreadLocal.get()!!
+        cal.timeZone = timeZone
+        cal.timeInMillis = aMs
+        val aYear = cal.get(Calendar.YEAR)
+        val aDay = cal.get(Calendar.DAY_OF_YEAR)
+        cal.timeInMillis = bMs
+        return aYear == cal.get(Calendar.YEAR) && aDay == cal.get(Calendar.DAY_OF_YEAR)
+    }
+
     fun formatTime(ms: Long, timeZone: TimeZone = TimeZone.getDefault()): String {
         val fmt = timeFormatThreadLocal.get()!!
         fmt.timeZone = timeZone

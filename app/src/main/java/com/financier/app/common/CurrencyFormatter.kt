@@ -6,6 +6,16 @@ import java.util.Locale
 
 object CurrencyFormatter {
 
+    private val vndFormatterThreadLocal = ThreadLocal.withInitial {
+        NumberFormat.getNumberInstance(Locale("vi", "VN")).apply {
+            maximumFractionDigits = 0
+        }
+    }
+
+    private val usdFormatterThreadLocal = ThreadLocal.withInitial {
+        NumberFormat.getCurrencyInstance(Locale.US)
+    }
+
     fun convert(amount: Double, from: String, to: String): Double {
         return MoneyValidator.convertExact(amount, from, to).toDouble()
     }
@@ -19,15 +29,8 @@ object CurrencyFormatter {
             BigDecimal.ZERO
         }
         return when (currency) {
-            "VND" -> {
-                val formatter = NumberFormat.getNumberInstance(Locale("vi", "VN"))
-                formatter.maximumFractionDigits = 0
-                "${formatter.format(scaled)} ₫"
-            }
-            "USD" -> {
-                val formatter = NumberFormat.getCurrencyInstance(Locale.US)
-                formatter.format(scaled)
-            }
+            "VND" -> "${vndFormatterThreadLocal.get()!!.format(scaled)} ₫"
+            "USD" -> usdFormatterThreadLocal.get()!!.format(scaled)
             else -> "${scaled.toLong()} ₫"
         }
     }
@@ -55,8 +58,6 @@ object CurrencyFormatter {
 
     /** Format raw number with thousands separators (no currency symbol) */
     fun formatRaw(amount: Long): String {
-        val formatter = NumberFormat.getNumberInstance(Locale("vi", "VN"))
-        formatter.maximumFractionDigits = 0
-        return formatter.format(amount)
+        return vndFormatterThreadLocal.get()!!.format(amount)
     }
 }

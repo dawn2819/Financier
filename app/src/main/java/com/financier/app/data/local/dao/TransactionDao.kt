@@ -109,12 +109,26 @@ interface TransactionDao {
     """)
     suspend fun getExpenseByCategoryRange(userId: Long, fromMs: Long, toMs: Long): List<CategorySum>
 
+    @Query("""
+        SELECT account_id AS accountId, type AS type, COALESCE(SUM(CAST(ROUND(amount * 100.0) AS INTEGER)), 0) AS totalCents
+        FROM transactions
+        WHERE user_id = :userId
+        GROUP BY account_id, type
+    """)
+    suspend fun getAccountBalanceSums(userId: Long): List<AccountTypeSum>
+
     @Query("SELECT * FROM transactions WHERE user_id = :userId AND date_ms >= :fromMs AND date_ms < :toMs ORDER BY date_ms DESC")
     suspend fun getTransactionsInRangeSync(userId: Long, fromMs: Long, toMs: Long): List<TransactionEntity>
 
     @Query("SELECT * FROM transactions WHERE user_id = :userId ORDER BY date_ms DESC")
     suspend fun getAllTransactionsSync(userId: Long): List<TransactionEntity>
 }
+
+data class AccountTypeSum(
+    val accountId: Long,
+    val type: String,
+    val totalCents: Long
+)
 
 data class CategorySum(
     val category: String,

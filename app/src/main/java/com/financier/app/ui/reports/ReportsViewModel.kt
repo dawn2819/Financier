@@ -8,9 +8,7 @@ import com.financier.app.common.HalfOpenDateRange
 import com.financier.app.common.MoneyValidator
 import com.financier.app.data.local.AppDatabase
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
@@ -40,6 +38,8 @@ class ReportsViewModel(context: Context, private val userId: Long) : ViewModel()
     private val settingsDao by lazy { db.settingsDao() }
     private val categoryDao by lazy { db.categoryDao() }
 
+    private var loadJob: Job? = null
+
     private val _filter = MutableLiveData(TimeFilter.MONTH)
     val filter: LiveData<TimeFilter> = _filter
 
@@ -66,21 +66,24 @@ class ReportsViewModel(context: Context, private val userId: Long) : ViewModel()
     }
 
     fun loadData() {
-        viewModelScope.launch(Dispatchers.IO) {
-            loadCategorySpending()
-            loadMonthlyComparison()
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch(Dispatchers.IO) {
+            val settings = settingsDao.getSettingsByUser(userId)
+            val targetCurrency = settings?.currency ?: "VND"
+            val accounts = accountDao.getAllAccountsIncludingArchivedSync(userId)
+            val accountCurrencyMap = accounts.associate { it.id to it.currency }
+
+            loadCategorySpending(targetCurrency, accountCurrencyMap)
+            loadMonthlyComparison(targetCurrency, accountCurrencyMap)
         }
     }
 
-    private suspend fun loadCategorySpending() {
+    private suspend fun loadCategorySpending(
+        targetCurrency: String,
+        accountCurrencyMap: Map<Long, String>
+    ) {
         val currentFilter = _filter.value ?: TimeFilter.MONTH
         val range = resolveFilterRange(currentFilter)
-
-        val settings = settingsDao.getSettingsByUser(userId)
-        val targetCurrency = settings?.currency ?: "VND"
-
-        val accounts = accountDao.getAllAccountsIncludingArchivedSync(userId)
-        val accountCurrencyMap = accounts.associate { it.id to it.currency }
 
         CategoryCatalog.ensureDefaultsForUser(categoryDao, userId, appContext)
         val categories = categoryDao.getCategoriesForUserSync(userId)
@@ -163,55 +166,50 @@ class ReportsViewModel(context: Context, private val userId: Long) : ViewModel()
         }
     }
 
-    private suspend fun loadMonthlyComparison() = coroutineScope {
+    private suspend fun loadMonthlyComparison(
+        targetCurrency: String,
+        accountCurrencyMap: Map<Long, String>
+    ) {
         val monthNames = listOf("T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12")
-
-        val settings = settingsDao.getSettingsByUser(userId)
-        val targetCurrency = settings?.currency ?: "VND"
         val scale = MoneyValidator.scaleForCurrency(targetCurrency)
 
-        val accounts = accountDao.getAllAccountsIncludingArchivedSync(userId)
-        val accountCurrencyMap = accounts.associate { it.id to it.currency }
-
         val tz = TimeZone.getDefault()
-        val months = (0..5).map { i ->
-            Calendar.getInstance(tz).apply {
+        val monthBuckets = (0..5).map { i ->
+            val cal = Calendar.getInstance(tz).apply {
                 set(Calendar.DAY_OF_MONTH, 1)
                 add(Calendar.MONTH, -5 + i)
             }
-        }
-
-        val deferredList = months.map { cal ->
             val month = cal.get(Calendar.MONTH) + 1
             val yearInt = cal.get(Calendar.YEAR)
-            val range = DateFormatter.monthRange(month, yearInt, tz)
-            val label = monthNames[month - 1]
-            async(Dispatchers.IO) {
-                val txList = txDao.getTransactionsInRangeSync(
-                    userId,
-                    range.startInclusiveMs,
-                    range.endExclusiveMs
-                )
-                var incomeBd = BigDecimal.ZERO
-                var expenseBd = BigDecimal.ZERO
-                for (tx in txList) {
-                    val accCurrency = accountCurrencyMap[tx.accountId] ?: "VND"
-                    val converted = MoneyValidator.convertExact(tx.amount, accCurrency, targetCurrency)
-                    if (tx.type == "INCOME") {
-                        incomeBd = incomeBd.add(converted)
-                    } else if (tx.type == "EXPENSE") {
-                        expenseBd = expenseBd.add(converted)
-                    }
+            Triple(monthNames[month - 1], DateFormatter.monthRange(month, yearInt, tz), Pair(BigDecimal.ZERO, BigDecimal.ZERO))
+        }
+
+        val combinedStart = monthBuckets.first().second.startInclusiveMs
+        val combinedEnd = monthBuckets.last().second.endExclusiveMs
+        val allRangeTxs = txDao.getTransactionsInRangeSync(userId, combinedStart, combinedEnd)
+
+        val incomeTotals = Array(monthBuckets.size) { BigDecimal.ZERO }
+        val expenseTotals = Array(monthBuckets.size) { BigDecimal.ZERO }
+        for (tx in allRangeTxs) {
+            val accCurrency = accountCurrencyMap[tx.accountId] ?: "VND"
+            val converted = MoneyValidator.convertExact(tx.amount, accCurrency, targetCurrency)
+            val idx = monthBuckets.indexOfFirst { it.second.contains(tx.dateMs) }
+            if (idx >= 0) {
+                if (tx.type == "INCOME") {
+                    incomeTotals[idx] = incomeTotals[idx].add(converted)
+                } else if (tx.type == "EXPENSE") {
+                    expenseTotals[idx] = expenseTotals[idx].add(converted)
                 }
-                MonthlyComparison(
-                    label = label,
-                    income = incomeBd.setScale(scale, RoundingMode.HALF_UP).toDouble(),
-                    expense = expenseBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
-                )
             }
         }
 
-        val finalResult = deferredList.awaitAll()
+        val finalResult = monthBuckets.mapIndexed { idx, bucket ->
+            MonthlyComparison(
+                label = bucket.first,
+                income = incomeTotals[idx].setScale(scale, RoundingMode.HALF_UP).toDouble(),
+                expense = expenseTotals[idx].setScale(scale, RoundingMode.HALF_UP).toDouble()
+            )
+        }
 
         withContext(Dispatchers.Main) {
             _monthlyComparison.value = finalResult

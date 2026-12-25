@@ -3,6 +3,8 @@ package com.financier.app.ui.profile
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -645,44 +647,49 @@ class ProfileFragment : Fragment() {
     }
 
     private fun loadAvatar() {
-        val path = SessionManager.getAvatarPath(requireContext())
-        if (path != null) {
-            val file = File(path)
-            if (file.exists()) {
-                binding.ivProfileAvatar.setImageURI(Uri.fromFile(file))
-            } else {
-                binding.ivProfileAvatar.setImageResource(R.drawable.ic_default_avatar)
-            }
-        } else {
+        val ctx = context ?: return
+        val path = SessionManager.getAvatarPath(ctx)
+        if (path.isNullOrBlank()) {
             binding.ivProfileAvatar.setImageResource(R.drawable.ic_default_avatar)
+            return
+        }
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            val file = File(path)
+            val bitmap = if (file.exists()) {
+                runCatching { decodeSampledBitmap(file, 512) }.getOrNull()
+            } else null
+            withContext(Dispatchers.Main) {
+                if (!isAdded || _binding == null) return@withContext
+                if (bitmap != null) {
+                    binding.ivProfileAvatar.setImageBitmap(bitmap)
+                } else {
+                    binding.ivProfileAvatar.setImageResource(R.drawable.ic_default_avatar)
+                }
+            }
         }
     }
 
     private fun handleAvatarSelected(uri: Uri) {
-        lifecycleScope.launch(Dispatchers.IO) {
+        val appCtx = requireContext().applicationContext
+        val userId = SessionManager.getUserId(appCtx)
+        if (userId <= 0L) return
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val context = requireContext()
-                val userId = SessionManager.getUserId(context)
-                val inputStream = context.contentResolver.openInputStream(uri)
-                if (inputStream != null) {
-                    val avatarFile = File(context.filesDir, "avatar_${userId}.jpg")
-                    val outputStream = FileOutputStream(avatarFile)
-                    inputStream.copyTo(outputStream)
-                    inputStream.close()
-                    outputStream.close()
+                val avatarFile = File(appCtx.filesDir, "avatar_${userId}.jpg")
+                val wroteCompressed = saveDownsampledAvatarJpeg(appCtx, uri, avatarFile, maxDimensionPx = 512)
+                if (!wroteCompressed) return@launch
 
-                    val absolutePath = avatarFile.absolutePath
-                    SessionManager.saveAvatarPath(context, absolutePath)
+                val absolutePath = avatarFile.absolutePath
+                SessionManager.saveAvatarPath(appCtx, absolutePath)
 
-                    val db = AppDatabase.getDatabase(context)
-                    val user = db.userDao().getUserById(userId)
-                    if (user != null) {
-                        db.userDao().updateUser(user.copy(avatarPath = absolutePath))
-                    }
+                val db = AppDatabase.getDatabase(appCtx)
+                val user = db.userDao().getUserById(userId)
+                if (user != null) {
+                    db.userDao().updateUser(user.copy(avatarPath = absolutePath))
+                }
 
-                    withContext(Dispatchers.Main) {
-                        if (isAdded && _binding != null) loadAvatar()
-                    }
+                withContext(Dispatchers.Main) {
+                    if (isAdded && _binding != null) loadAvatar()
                 }
             } catch (_: Exception) {
                 // Fail safely without emitting storage/file paths to logcat.
@@ -690,51 +697,122 @@ class ProfileFragment : Fragment() {
         }
     }
 
+    private fun saveDownsampledAvatarJpeg(
+        context: android.content.Context,
+        sourceUri: Uri,
+        destFile: File,
+        maxDimensionPx: Int
+    ): Boolean {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(sourceUri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+        } ?: return false
+
+        val srcW = bounds.outWidth
+        val srcH = bounds.outHeight
+        if (srcW <= 0 || srcH <= 0) return false
+
+        var sampleSize = 1
+        while ((srcW / sampleSize) > maxDimensionPx * 2 || (srcH / sampleSize) > maxDimensionPx * 2) {
+            sampleSize *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decoded = context.contentResolver.openInputStream(sourceUri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+        } ?: return false
+
+        val longest = maxOf(decoded.width, decoded.height)
+        val scaled = if (longest > maxDimensionPx) {
+            val scale = maxDimensionPx.toFloat() / longest.toFloat()
+            val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
+            val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
+                if (it !== decoded) decoded.recycle()
+            }
+        } else {
+            decoded
+        }
+        return try {
+            FileOutputStream(destFile).use { out ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 88, out)
+            }
+            true
+        } finally {
+            scaled.recycle()
+        }
+    }
+
+    private fun decodeSampledBitmap(file: File, maxDimensionPx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val srcW = bounds.outWidth
+        val srcH = bounds.outHeight
+        if (srcW <= 0 || srcH <= 0) return null
+        var sampleSize = 1
+        while ((srcW / sampleSize) > maxDimensionPx * 2 || (srcH / sampleSize) > maxDimensionPx * 2) {
+            sampleSize *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        return BitmapFactory.decodeFile(file.absolutePath, opts)
+    }
+
     private fun updateDeviceEnvironmentStatus() {
-        val currentBinding = _binding ?: return
-        val assessment = DeviceEnvironmentAdvisor.assess(requireContext())
-        when (assessment.level) {
-            DeviceEnvironmentAdvisor.AdvisoryLevel.ROOT_SUSPECTED -> {
-                currentBinding.tvDeviceEnvironmentStatus.setText(R.string.device_env_status_root)
-                currentBinding.tvDeviceEnvironmentStatus.setTextColor(
-                    ContextCompat.getColor(requireContext(), R.color.error)
-                )
-            }
-            DeviceEnvironmentAdvisor.AdvisoryLevel.DEVELOPER_OPTIONS_ONLY -> {
-                currentBinding.tvDeviceEnvironmentStatus.setText(R.string.device_env_status_dev)
-                currentBinding.tvDeviceEnvironmentStatus.setTextColor(
-                    ContextCompat.getColor(requireContext(), R.color.primary)
-                )
-            }
-            DeviceEnvironmentAdvisor.AdvisoryLevel.NORMAL -> {
-                currentBinding.tvDeviceEnvironmentStatus.setText(R.string.device_env_status_normal)
-                currentBinding.tvDeviceEnvironmentStatus.setTextColor(
-                    ContextCompat.getColor(requireContext(), R.color.on_surface_variant)
-                )
+        val appCtx = context?.applicationContext ?: return
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Default) {
+            val assessment = DeviceEnvironmentAdvisor.assess(appCtx)
+            withContext(Dispatchers.Main) {
+                val currentBinding = _binding ?: return@withContext
+                val ctx = context ?: return@withContext
+                when (assessment.level) {
+                    DeviceEnvironmentAdvisor.AdvisoryLevel.ROOT_SUSPECTED -> {
+                        currentBinding.tvDeviceEnvironmentStatus.setText(R.string.device_env_status_root)
+                        currentBinding.tvDeviceEnvironmentStatus.setTextColor(
+                            ContextCompat.getColor(ctx, R.color.error)
+                        )
+                    }
+                    DeviceEnvironmentAdvisor.AdvisoryLevel.DEVELOPER_OPTIONS_ONLY -> {
+                        currentBinding.tvDeviceEnvironmentStatus.setText(R.string.device_env_status_dev)
+                        currentBinding.tvDeviceEnvironmentStatus.setTextColor(
+                            ContextCompat.getColor(ctx, R.color.primary)
+                        )
+                    }
+                    DeviceEnvironmentAdvisor.AdvisoryLevel.NORMAL -> {
+                        currentBinding.tvDeviceEnvironmentStatus.setText(R.string.device_env_status_normal)
+                        currentBinding.tvDeviceEnvironmentStatus.setTextColor(
+                            ContextCompat.getColor(ctx, R.color.on_surface_variant)
+                        )
+                    }
+                }
             }
         }
     }
 
     private fun showDeviceEnvironmentAdvisoryDialog() {
-        val ctx = requireContext()
-        val assessment = DeviceEnvironmentAdvisor.assess(ctx)
-        val devState = when (assessment.developerOptionsEnabled) {
-            true -> getString(R.string.device_env_value_enabled)
-            false -> getString(R.string.device_env_value_disabled)
-            null -> getString(R.string.device_env_value_unknown)
+        val appCtx = context?.applicationContext ?: return
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Default) {
+            val assessment = DeviceEnvironmentAdvisor.assess(appCtx)
+            withContext(Dispatchers.Main) {
+                if (!isAdded || _binding == null) return@withContext
+                val ctx = requireContext()
+                val devState = when (assessment.developerOptionsEnabled) {
+                    true -> getString(R.string.device_env_value_enabled)
+                    false -> getString(R.string.device_env_value_disabled)
+                    null -> getString(R.string.device_env_value_unknown)
+                }
+                val rootState = if (assessment.rootIndicatorsDetected) {
+                    "${getString(R.string.device_env_status_root)} (${assessment.matchedRootSignals.size})"
+                } else {
+                    getString(R.string.device_env_status_normal)
+                }
+                ScreenSecurityHelper.showSecure(
+                    MaterialAlertDialogBuilder(ctx)
+                        .setTitle(R.string.device_env_dialog_title)
+                        .setMessage(getString(R.string.device_env_dialog_body, devState, rootState))
+                        .setPositiveButton(android.R.string.ok, null)
+                )
+            }
         }
-        val rootState = if (assessment.rootIndicatorsDetected) {
-            "${getString(R.string.device_env_status_root)} (${assessment.matchedRootSignals.size})"
-        } else {
-            getString(R.string.device_env_status_normal)
-        }
-        val dialog = MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.device_env_dialog_title)
-            .setMessage(getString(R.string.device_env_dialog_body, devState, rootState))
-            .setPositiveButton(android.R.string.ok, null)
-            .create()
-        ScreenSecurityHelper.applySecureFlags(dialog.window)
-        dialog.show()
     }
 
     override fun onResume() {
