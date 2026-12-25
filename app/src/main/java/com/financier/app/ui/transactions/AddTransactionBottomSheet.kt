@@ -359,8 +359,11 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
         binding.tvDate.text = sdf.format(Date(selectedDateMs))
     }
 
+    private var isSaving = false
+
     private fun setupSaveButton() {
         binding.btnSave.setOnClickListener {
+            if (isSaving) return@setOnClickListener
             val ctx = requireContext()
             val userId = SessionManager.getUserId(ctx)
             if (!SessionManager.isSessionUnlocked(ctx) || userId <= 0L) {
@@ -378,72 +381,92 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
             val note = binding.etNote.text.toString()
 
             val db = AppDatabase.getDatabase(ctx)
+            isSaving = true
+            binding.btnSave.isEnabled = false
             lifecycleScope.launch(Dispatchers.IO) {
-                val account = if (selectedAccountId > 0L) {
-                    db.financialAccountDao().getAccountByIdForUser(selectedAccountId, userId)
-                } else null
-                val resolvedAccount = account ?: db.financialAccountDao().getAccountsByUserSync(userId).firstOrNull()
+                try {
+                    val account = if (selectedAccountId > 0L) {
+                        db.financialAccountDao().getAccountByIdForUser(selectedAccountId, userId)
+                    } else null
+                    val resolvedAccount = account ?: db.financialAccountDao().getAccountsByUserSync(userId).firstOrNull()
 
-                if (resolvedAccount == null) {
-                    withContext(Dispatchers.Main) {
-                        if (isAdded) Toast.makeText(ctx, R.string.no_accounts_available, Toast.LENGTH_SHORT).show()
+                    if (resolvedAccount == null) {
+                        withContext(Dispatchers.Main) {
+                            if (isAdded) {
+                                isSaving = false
+                                binding.btnSave.isEnabled = true
+                                Toast.makeText(ctx, R.string.no_accounts_available, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        return@launch
                     }
-                    return@launch
-                }
 
-                val parsedDecimal = MoneyValidator.parsePositiveAmountString(rawAmountText, resolvedAccount.currency)
-                if (parsedDecimal == null) {
+                    val parsedDecimal = MoneyValidator.parsePositiveAmountString(rawAmountText, resolvedAccount.currency)
+                    if (parsedDecimal == null) {
+                        withContext(Dispatchers.Main) {
+                            if (isAdded) {
+                                isSaving = false
+                                binding.btnSave.isEnabled = true
+                                Toast.makeText(
+                                    ctx,
+                                    getString(R.string.error_invalid_amount, resolvedAccount.currency),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                        return@launch
+                    }
+
+                    val outcome = LedgerRepository.saveManualTransactionWithOutcome(
+                        db = db,
+                        userId = userId,
+                        accountId = resolvedAccount.id,
+                        amount = parsedDecimal.toDouble(),
+                        type = selectedType,
+                        category = selectedCategoryCode,
+                        note = note,
+                        dateMs = selectedDateMs,
+                        existingTransactionId = editTransaction?.id,
+                        categoryId = selectedCategoryId,
+                        expectedVersion = editTransaction?.version,
+                        appContext = ctx
+                    )
+
                     withContext(Dispatchers.Main) {
-                        if (isAdded) {
-                            Toast.makeText(
-                                ctx,
-                                getString(R.string.error_invalid_amount, resolvedAccount.currency),
-                                Toast.LENGTH_LONG
-                            ).show()
+                        if (!isAdded) return@withContext
+                        isSaving = false
+                        binding.btnSave.isEnabled = true
+                        when (outcome) {
+                            is LedgerRepository.ManualTxOutcome.Saved -> {
+                                FinanceWidgetProvider.updateAll(ctx)
+                                parentFragmentManager.setFragmentResult("financier_ledger_changed", Bundle.EMPTY)
+                                val msg = if (editTransaction != null) "Đã cập nhật!" else "Đã lưu giao dịch!"
+                                Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                                dismiss()
+                            }
+                            LedgerRepository.ManualTxOutcome.VersionConflict -> {
+                                Toast.makeText(ctx, R.string.transaction_version_conflict, Toast.LENGTH_LONG).show()
+                                dismiss()
+                            }
+                            LedgerRepository.ManualTxOutcome.ImmutableLinkedTransaction -> {
+                                Toast.makeText(ctx, R.string.transaction_immutable_error, Toast.LENGTH_LONG).show()
+                                dismiss()
+                            }
+                            is LedgerRepository.ManualTxOutcome.Failed -> {
+                                Toast.makeText(
+                                    ctx,
+                                    getString(R.string.error_invalid_amount, resolvedAccount.currency),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
                         }
                     }
-                    return@launch
-                }
-
-                val outcome = LedgerRepository.saveManualTransactionWithOutcome(
-                    db = db,
-                    userId = userId,
-                    accountId = resolvedAccount.id,
-                    amount = parsedDecimal.toDouble(),
-                    type = selectedType,
-                    category = selectedCategoryCode,
-                    note = note,
-                    dateMs = selectedDateMs,
-                    existingTransactionId = editTransaction?.id,
-                    categoryId = selectedCategoryId,
-                    expectedVersion = editTransaction?.version,
-                    appContext = ctx
-                )
-
-                withContext(Dispatchers.Main) {
-                    if (!isAdded) return@withContext
-                    when (outcome) {
-                        is LedgerRepository.ManualTxOutcome.Saved -> {
-                            FinanceWidgetProvider.updateAll(ctx)
-                            parentFragmentManager.setFragmentResult("financier_ledger_changed", Bundle.EMPTY)
-                            val msg = if (editTransaction != null) "Đã cập nhật!" else "Đã lưu giao dịch!"
-                            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
-                            dismiss()
-                        }
-                        LedgerRepository.ManualTxOutcome.VersionConflict -> {
-                            Toast.makeText(ctx, R.string.transaction_version_conflict, Toast.LENGTH_LONG).show()
-                            dismiss()
-                        }
-                        LedgerRepository.ManualTxOutcome.ImmutableLinkedTransaction -> {
-                            Toast.makeText(ctx, R.string.transaction_immutable_error, Toast.LENGTH_LONG).show()
-                            dismiss()
-                        }
-                        is LedgerRepository.ManualTxOutcome.Failed -> {
-                            Toast.makeText(
-                                ctx,
-                                getString(R.string.error_invalid_amount, resolvedAccount.currency),
-                                Toast.LENGTH_LONG
-                            ).show()
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        if (isAdded && _binding != null) {
+                            isSaving = false
+                            binding.btnSave.isEnabled = true
+                            Toast.makeText(ctx, R.string.error_generic, Toast.LENGTH_SHORT).show()
                         }
                     }
                 }

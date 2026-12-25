@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.financier.app.R
@@ -26,18 +27,49 @@ class TransactionAdapter(
 
     private var categoriesById: Map<Long, CategoryEntity> = emptyMap()
     private var categoriesByTypeAndCode: Map<String, CategoryEntity> = emptyMap()
+    private var categoriesSnapshot: List<CategoryEntity> = emptyList()
+    private var recyclerViewRef: RecyclerView? = null
+
+    var actionsEnabled = false
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        recyclerViewRef = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        super.onDetachedFromRecyclerView(recyclerView)
+        recyclerViewRef = null
+    }
+
+    // Only refresh visible date headers when list membership changes after initial load.
+    override fun onCurrentListChanged(previousList: MutableList<TransactionEntity>, currentList: MutableList<TransactionEntity>) {
+        super.onCurrentListChanged(previousList, currentList)
+        if (previousList.isEmpty() || currentList.isEmpty()) return
+        val lm = recyclerViewRef?.layoutManager as? LinearLayoutManager ?: return
+        val first = lm.findFirstVisibleItemPosition().coerceAtLeast(0)
+        val last = lm.findLastVisibleItemPosition().coerceAtLeast(first)
+        val count = (last - first + 2).coerceAtMost(currentList.size - first)
+        if (count > 0) {
+            notifyItemRangeChanged(first, count, PAYLOAD_DATE_HEADER)
+        }
+    }
 
     fun updateAccountCurrencyMap(map: Map<Long, String>) {
+        if (map == accountCurrencyMap) return
         accountCurrencyMap = map
         notifyDataSetChanged()
     }
 
     fun updateDisplayCurrency(newCurrency: String) {
+        if (newCurrency == currency) return
         currency = newCurrency
         notifyDataSetChanged()
     }
 
     fun updateCategories(categories: List<CategoryEntity>) {
+        if (categories == categoriesSnapshot) return
+        categoriesSnapshot = categories
         categoriesById = categories.associateBy { it.id }
         categoriesByTypeAndCode = CategoryCatalog.indexByTypeAndCode(categories)
         notifyDataSetChanged()
@@ -50,11 +82,22 @@ class TransactionAdapter(
         return ViewHolder(binding)
     }
 
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+    private fun startsDateGroup(position: Int): Boolean {
         val item = getItem(position)
-        val startsDateGroup = position == 0 ||
+        return position == 0 ||
             DateFormatter.formatDate(getItem(position - 1).dateMs) != DateFormatter.formatDate(item.dateMs)
-        holder.bind(item, startsDateGroup)
+    }
+
+    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        holder.bind(getItem(position), startsDateGroup(position))
+    }
+
+    override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
+        if (payloads.contains(PAYLOAD_DATE_HEADER)) {
+            holder.bindDateHeader(getItem(position), startsDateGroup(position))
+        } else {
+            super.onBindViewHolder(holder, position, payloads)
+        }
     }
 
     private val colorCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
@@ -73,6 +116,20 @@ class TransactionAdapter(
                     onItemClick(getItem(pos))
                 }
             }
+            binding.root.setOnLongClickListener { view ->
+                val pos = bindingAdapterPosition
+                if (!actionsEnabled || pos == RecyclerView.NO_POSITION) return@setOnLongClickListener false
+                val item = getItem(pos)
+                android.widget.PopupMenu(view.context, view).apply {
+                    menu.add(0, 1, 0, binding.btnEdit.contentDescription ?: view.context.getString(R.string.edit_transaction))
+                    menu.add(0, 2, 1, binding.btnDelete.contentDescription ?: view.context.getString(R.string.delete))
+                    setOnMenuItemClickListener {
+                        if (it.itemId == 1) onEditClick(item) else onDeleteClick(item)
+                        true
+                    }
+                }.show()
+                true
+            }
             binding.btnEdit.setOnClickListener {
                 val pos = bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) {
@@ -85,6 +142,11 @@ class TransactionAdapter(
                     onDeleteClick(getItem(pos))
                 }
             }
+        }
+
+        fun bindDateHeader(item: TransactionEntity, startsDateGroup: Boolean) {
+            binding.tvTransactionDate.text = DateFormatter.formatDate(item.dateMs)
+            binding.tvTransactionDate.visibility = if (startsDateGroup) android.view.View.VISIBLE else android.view.View.GONE
         }
 
         fun bind(item: TransactionEntity, startsDateGroup: Boolean) {
@@ -107,8 +169,7 @@ class TransactionAdapter(
 
             binding.tvTransactionName.text = item.note.ifEmpty { categoryLabel }
             binding.tvCategory.text = "$categoryLabel • ${DateFormatter.formatTime(item.dateMs)}"
-            binding.tvTransactionDate.text = DateFormatter.formatDate(item.dateMs)
-            binding.tvTransactionDate.visibility = if (startsDateGroup) android.view.View.VISIBLE else android.view.View.GONE
+            bindDateHeader(item, startsDateGroup)
 
             val isIncome = item.type == "INCOME"
             val prefix = if (isIncome) "+" else "-"
@@ -134,6 +195,8 @@ class TransactionAdapter(
     }
 
     companion object {
+        private const val PAYLOAD_DATE_HEADER = "payload_date_header"
+
         private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<TransactionEntity>() {
             override fun areItemsTheSame(a: TransactionEntity, b: TransactionEntity) = a.id == b.id
             override fun areContentsTheSame(a: TransactionEntity, b: TransactionEntity) = a == b

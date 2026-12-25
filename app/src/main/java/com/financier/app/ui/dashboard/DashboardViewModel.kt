@@ -9,6 +9,7 @@ import com.financier.app.data.local.entity.CategoryEntity
 import com.financier.app.data.local.entity.FinancialAccountEntity
 import com.financier.app.data.local.entity.TransactionEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
@@ -24,6 +25,12 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
     private val accountDao = db.financialAccountDao()
     private val settingsDao = db.settingsDao()
     private val categoryDao = db.categoryDao()
+
+    private var loadJob: Job? = null
+
+    private val _budget = MutableLiveData<Pair<Double, Double>>()
+    /** Pair of (monthlySpent, monthlyLimit) across all budgets for the current month. */
+    val budget: LiveData<Pair<Double, Double>> = _budget
 
     private val _balance = MutableLiveData<Double>()
     val balance: LiveData<Double> = _balance
@@ -67,7 +74,8 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
     }
 
     fun loadData() {
-        viewModelScope.launch(Dispatchers.IO) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch(Dispatchers.IO) {
             val settings = settingsDao.getSettingsByUser(userId)
             val targetCurrency = settings?.currency ?: "VND"
 
@@ -166,9 +174,27 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
 
             val selAccount = filteredAccounts.firstOrNull()
 
+            var budgetSpentBd = BigDecimal.ZERO
+            var budgetLimitBd = BigDecimal.ZERO
+            for (b in db.budgetDao().getBudgetsByMonthSync(userId, month, yearInt)) {
+                budgetLimitBd = budgetLimitBd.add(BigDecimal.valueOf(b.limitAmount))
+                for (tx in txList) {
+                    if (tx.type == "EXPENSE" && com.financier.app.data.repository.TransactionFilter
+                            .matchesCategory(tx, b.categoryId, b.category, "EXPENSE")
+                    ) {
+                        budgetSpentBd = budgetSpentBd.add(
+                            MoneyValidator.convertExact(tx.amount, accountCurrencyMap[tx.accountId] ?: "VND", targetCurrency)
+                        )
+                    }
+                }
+            }
+            val budgetSpent = budgetSpentBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
+            val budgetLimit = budgetLimitBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
+
             withContext(Dispatchers.Main) {
                 _accountCurrencyMap.value = accountCurrencyMap
                 _currency.value = targetCurrency
+                _budget.value = budgetSpent to budgetLimit
                 _balance.value = totalBalance
                 _monthlyIncome.value = income
                 _monthlyExpense.value = expense

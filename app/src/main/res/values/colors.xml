@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark Editorial · light palette -->
-    <color name="primary">#7651C8</color>
+    <!-- Sakura Editorial · light palette -->
+    <color name="primary">#9A4771</color>
     <color name="on_primary">#FFFFFF</color>
-    <color name="primary_container">#EAE0FF</color>
-    <color name="on_primary_container">#281252</color>
-    <color name="primary_fixed">#E8DDFF</color>
-    <color name="primary_fixed_dim">#C8B0FF</color>
+    <color name="primary_container">#F7DCE7</color>
+    <color name="on_primary_container">#4B102B</color>
+    <color name="primary_fixed">#FFD9E4</color>
+    <color name="primary_fixed_dim">#F4B6CA</color>
 
-    <!-- Secondary — Blue -->
-    <color name="secondary">#9A4771</color>
+    <!-- Secondary — Sakura Rose -->
+    <color name="secondary">#B84B78</color>
     <color name="on_secondary">#FFFFFF</color>
-    <color name="secondary_container">#F4DCE8</color>
+    <color name="secondary_container">#F7DCE7</color>
     <color name="on_secondary_container">#4B102B</color>
 
-    <!-- Tertiary — Pink -->
+    <!-- Tertiary — Mint Accent -->
     <color name="tertiary">#16877F</color>
     <color name="on_tertiary">#FFFFFF</color>
     <color name="tertiary_container">#B9EFE3</color>
@@ -27,49 +27,49 @@
     <color name="on_error_container">#410002</color>
 
     <!-- Background & Surface — Light Mode -->
-    <color name="background">#F8F6FA</color>
-    <color name="on_background">#211B2B</color>
+    <color name="background">#FFF9FB</color>
+    <color name="on_background">#35232D</color>
     <color name="surface">#FFFFFF</color>
-    <color name="surface_dim">#E7E2EA</color>
+    <color name="surface_dim">#F2E5EA</color>
     <color name="surface_bright">#FFFFFF</color>
-    <color name="on_surface">#211B2B</color>
-    <color name="on_surface_variant">#6D6677</color>
+    <color name="on_surface">#35232D</color>
+    <color name="on_surface_variant">#6B5260</color>
 
     <!-- Surface Containers -->
     <color name="surface_container_lowest">#FFFFFF</color>
-    <color name="surface_container_low">#F8F6FA</color>
-    <color name="surface_container">#F0EBF5</color>
-    <color name="surface_container_high">#EBE5F0</color>
-    <color name="surface_container_highest">#E4DEE9</color>
+    <color name="surface_container_low">#FFF9FB</color>
+    <color name="surface_container">#FBEFF3</color>
+    <color name="surface_container_high">#F7E6EC</color>
+    <color name="surface_container_highest">#F0E1E8</color>
 
     <!-- Card background (semi-transparent glass effect base) -->
-    <color name="card_glass">#E6F5EDFA</color>
+    <color name="card_glass">#E6FCECF2</color>
 
     <!-- Outline -->
-    <color name="outline">#77707F</color>
-    <color name="outline_variant">#E4DEE9</color>
+    <color name="outline">#846E79</color>
+    <color name="outline_variant">#F0E1E8</color>
 
     <!-- Semantic state colors -->
     <color name="finance_income">#23794B</color>
     <color name="finance_expense">#B8324B</color>
     <color name="warning">#855A0A</color>
-    <color name="disabled">#A7A1AD</color>
-    <color name="focus_indicator">#7651C8</color>
-    <color name="scrim">#660D0B12</color>
+    <color name="disabled">#B09EA7</color>
+    <color name="focus_indicator">#9A4771</color>
+    <color name="scrim">#661C1216</color>
 
     <!-- Inverse -->
-    <color name="inverse_surface">#352F3D</color>
-    <color name="inverse_on_surface">#F8F0FB</color>
-    <color name="inverse_primary">#D1BFFF</color>
+    <color name="inverse_surface">#3D2932</color>
+    <color name="inverse_on_surface">#FFF0F5</color>
+    <color name="inverse_primary">#FFB1C8</color>
 
     <!-- Surface tint -->
-    <color name="surface_tint">#7651C8</color>
+    <color name="surface_tint">#9A4771</color>
 
     <!-- Transparent -->
     <color name="transparent">#00000000</color>
 
     <!-- Status bar -->
-    <color name="status_bar">#F8F6FA</color>
+    <color name="status_bar">#FFF9FB</color>
 
     <!-- Category colors -->
     <color name="cat_food">#E9789A</color>
@@ -85,5 +85,5 @@
     <color name="cat_pets">#77A95A</color>
     <color name="cat_others">#788397</color>
     <color name="cat_income">#188B76</color>
-    <color name="surface_variant">#E4DEE9</color>
+    <color name="surface_variant">#F0E1E8</color>
 </resources>

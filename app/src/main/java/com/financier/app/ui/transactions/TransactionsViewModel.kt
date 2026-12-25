@@ -14,6 +14,8 @@ import com.financier.app.data.repository.TransactionFilter
 import com.financier.app.data.repository.TransactionFilterCriteria
 import com.financier.app.data.repository.TransactionPeriod
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
@@ -74,17 +76,24 @@ class TransactionsViewModel(context: Context, private val userId: Long) : ViewMo
     }
 
     val transactions: LiveData<List<TransactionEntity>> = MediatorLiveData<List<TransactionEntity>>().apply {
+        var filterJob: Job? = null
         fun recompute() {
             val list = allUserTransactions.value.orEmpty()
             val criteria = _filterCriteria.value ?: TransactionFilterCriteria()
             val cats = categories.value.orEmpty()
-            value = TransactionFilter.filter(
-                transactions = list,
-                criteria = criteria,
-                categoriesById = cats.associateBy { it.id },
-                categoriesByTypeAndCode = CategoryCatalog.indexByTypeAndCode(cats),
-                context = appContext
-            )
+            filterJob?.cancel()
+            filterJob = viewModelScope.launch {
+                val filtered = withContext(Dispatchers.Default) {
+                    TransactionFilter.filter(
+                        transactions = list,
+                        criteria = criteria,
+                        categoriesById = cats.associateBy { it.id },
+                        categoriesByTypeAndCode = CategoryCatalog.indexByTypeAndCode(cats),
+                        context = appContext
+                    )
+                }
+                this@apply.value = filtered
+            }
         }
         addSource(allUserTransactions) { recompute() }
         addSource(_filterCriteria) { recompute() }
@@ -160,8 +169,14 @@ class TransactionsViewModel(context: Context, private val userId: Long) : ViewMo
         }
     }
 
+    private var searchJob: Job? = null
+
     fun search(query: String) {
-        _searchQuery.value = query
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            delay(250L)
+            _searchQuery.value = query
+        }
     }
 
     fun setFilterType(type: String) {

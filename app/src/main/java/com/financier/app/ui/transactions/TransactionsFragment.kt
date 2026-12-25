@@ -101,7 +101,7 @@ class TransactionsFragment : Fragment() {
                         .show()
                 }
             }
-        )
+        ).apply { actionsEnabled = true }
         binding.rvTransactions.layoutManager = LinearLayoutManager(requireContext())
         binding.rvTransactions.adapter = adapter
 

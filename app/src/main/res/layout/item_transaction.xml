@@ -23,6 +23,7 @@
     <!-- Delete/Edit actions revealed on swipe -->
     <LinearLayout
         android:id="@+id/layout_actions"
+        android:visibility="gone"
         android:layout_width="wrap_content"
         android:layout_height="match_parent"
         android:orientation="horizontal"

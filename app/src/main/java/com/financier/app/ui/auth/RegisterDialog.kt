@@ -93,7 +93,7 @@ class RegisterDialog : BottomSheetDialogFragment() {
                         userId = newUserId,
                         name = "Tiền mặt",
                         accountType = "CASH",
-                        colorHex = "#7046D2"
+                        colorHex = "#9A4771"
                     )
                     val cashId = db.financialAccountDao().insertAccount(cashAccount)
                     db.settingsDao().updateSettings(

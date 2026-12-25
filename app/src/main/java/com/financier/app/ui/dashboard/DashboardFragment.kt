@@ -188,6 +188,20 @@ class DashboardFragment : Fragment() {
             transactionAdapter.updateCategories(cats.orEmpty())
         }
 
+        viewModel.budget.observe(viewLifecycleOwner) { (spent, limit) ->
+            val currency = viewModel.currency.value ?: currentCurrency
+            if (limit > 0.0) {
+                val percent = (spent / limit * 100.0).toInt().coerceAtLeast(0)
+                binding.tvBudgetPercent.text = "$percent%"
+                binding.tvBudgetRemaining.text = CurrencyFormatter.format(limit - spent, currency)
+                binding.progressBudget.progress = percent.coerceIn(0, 100)
+            } else {
+                binding.tvBudgetPercent.text = "—"
+                binding.tvBudgetRemaining.text = "—"
+                binding.progressBudget.progress = 0
+            }
+        }
+
         viewModel.balance.observe(viewLifecycleOwner) { balance ->
             binding.tvBalance.text = CurrencyFormatter.format(balance ?: 0.0, currentCurrency)
             // Animate balance text on first load
