@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.room.withTransaction
 import com.financier.app.R
 import com.financier.app.common.CategoryCatalog
+import com.financier.app.common.Constants
 import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SecurityUtils
 import com.financier.app.data.local.AppDatabase
@@ -58,6 +59,10 @@ class RegisterDialog : BottomSheetDialogFragment() {
 
             if (displayName.isEmpty() || username.isEmpty() || password.isEmpty()) {
                 Toast.makeText(context, R.string.error_empty_fields, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (!Constants.isValidUsername(username)) {
+                Toast.makeText(context, R.string.username_invalid_format, Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             if (password.length < 8) {

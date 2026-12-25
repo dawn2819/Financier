@@ -17,6 +17,7 @@ import com.financier.app.R
 import com.financier.app.common.AppAudio
 import com.financier.app.common.CurrencyFormatter
 import com.financier.app.common.MoneyValidator
+import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
 import com.financier.app.data.local.entity.FinancialAccountEntity
@@ -211,18 +212,19 @@ class BillsHubFragment : Fragment() {
             btnAction.text = "Xem chi tiết"
             btnAction.setOnClickListener {
                 AppAudio.playClick(requireContext())
-                AlertDialog.Builder(requireContext())
-                    .setTitle("Chi tiết hóa đơn")
-                    .setMessage(
-                        "Dịch vụ: ${invoice.title}\n" +
-                        "Mã hóa đơn: ${invoice.billCode}\n" +
-                        "Số tiền: ${CurrencyFormatter.format(invoice.amount, "VND")}\n" +
-                        "Đơn vị phát hành: @${invoice.creatorUsername}\n" +
-                        "Trạng thái: Đã thanh toán thành công\n" +
-                        "Thời gian: $dateStr"
-                    )
-                    .setPositiveButton("Đóng", null)
-                    .show()
+                ScreenSecurityHelper.showSecure(
+                    AlertDialog.Builder(requireContext())
+                        .setTitle("Chi tiết hóa đơn")
+                        .setMessage(
+                            "Dịch vụ: ${invoice.title}\n" +
+                            "Mã hóa đơn: ${invoice.billCode}\n" +
+                            "Số tiền: ${CurrencyFormatter.format(invoice.amount, "VND")}\n" +
+                            "Đơn vị phát hành: @${invoice.creatorUsername}\n" +
+                            "Trạng thái: Đã thanh toán thành công\n" +
+                            "Thời gian: $dateStr"
+                        )
+                        .setPositiveButton("Đóng", null)
+                )
             }
         }
     }
@@ -240,15 +242,16 @@ class BillsHubFragment : Fragment() {
             setPadding(48, 36, 48, 36)
         }
 
-        AlertDialog.Builder(requireContext())
-            .setTitle("⚡ Thanh toán $serviceName")
-            .setView(input)
-            .setPositiveButton("Tiếp tục") { _, _ ->
-                val code = input.text.toString().trim().ifEmpty { defaultCode }
-                lookupAndPayBill(code, serviceName, category, suggestedAmount, allowGenericFallback = true)
-            }
-            .setNegativeButton("Hủy", null)
-            .show()
+        ScreenSecurityHelper.showSecure(
+            AlertDialog.Builder(requireContext())
+                .setTitle("⚡ Thanh toán $serviceName")
+                .setView(input)
+                .setPositiveButton("Tiếp tục") { _, _ ->
+                    val code = input.text.toString().trim().ifEmpty { defaultCode }
+                    lookupAndPayBill(code, serviceName, category, suggestedAmount, allowGenericFallback = true)
+                }
+                .setNegativeButton("Hủy", null)
+        )
     }
 
     private fun lookupAndPayBill(
@@ -273,11 +276,12 @@ class BillsHubFragment : Fragment() {
                 if (!isAdded) return@withContext
                 if (invoice != null) {
                     if (invoice.status == "PAID") {
-                        AlertDialog.Builder(ctx)
-                            .setTitle("ℹ️ Hóa đơn đã đóng")
-                            .setMessage("Hóa đơn [${invoice.billCode}] '${invoice.title}' đã được thanh toán hoàn tất trước đó.")
-                            .setPositiveButton("Đóng", null)
-                            .show()
+                        ScreenSecurityHelper.showSecure(
+                            AlertDialog.Builder(ctx)
+                                .setTitle("ℹ️ Hóa đơn đã đóng")
+                                .setMessage("Hóa đơn [${invoice.billCode}] '${invoice.title}' đã được thanh toán hoàn tất trước đó.")
+                                .setPositiveButton("Đóng", null)
+                        )
                         return@withContext
                     }
                     confirmAndPayDirect(invoice.title, invoice.category, invoice.billCode, invoice.amount, invoice)
@@ -321,20 +325,21 @@ class BillsHubFragment : Fragment() {
                 }
 
                 val creatorStr = if (invoice != null) "\nĐơn vị phát hành: @${invoice.creatorUsername}" else ""
-                AlertDialog.Builder(ctx)
-                    .setTitle("Xác nhận thanh toán")
-                    .setMessage(
-                        "Dịch vụ: $title\n" +
-                        "Mã hóa đơn: $code$creatorStr\n" +
-                        "Số tiền cước: ${CurrencyFormatter.format(amount, vndAccount.currency)}\n" +
-                        "Tài khoản trích: ${vndAccount.name}\n" +
-                        "Phí dịch vụ: Miễn phí (0 ₫)"
-                    )
-                    .setPositiveButton("Thanh toán ngay") { _, _ ->
-                        executeBillPayment(vndAccount, title, category, code, amount, invoice)
-                    }
-                    .setNegativeButton("Hủy", null)
-                    .show()
+                ScreenSecurityHelper.showSecure(
+                    AlertDialog.Builder(ctx)
+                        .setTitle("Xác nhận thanh toán")
+                        .setMessage(
+                            "Dịch vụ: $title\n" +
+                            "Mã hóa đơn: $code$creatorStr\n" +
+                            "Số tiền cước: ${CurrencyFormatter.format(amount, vndAccount.currency)}\n" +
+                            "Tài khoản trích: ${vndAccount.name}\n" +
+                            "Phí dịch vụ: Miễn phí (0 ₫)"
+                        )
+                        .setPositiveButton("Thanh toán ngay") { _, _ ->
+                            executeBillPayment(vndAccount, title, category, code, amount, invoice)
+                        }
+                        .setNegativeButton("Hủy", null)
+                )
             }
         }
     }
@@ -384,11 +389,12 @@ class BillsHubFragment : Fragment() {
                         FinanceWidgetProvider.updateAll(ctx)
                         loadBills()
 
-                        AlertDialog.Builder(ctx)
-                            .setTitle("🎉 Thanh toán thành công!")
-                            .setMessage("Đã thanh toán hóa đơn $title với số tiền ${CurrencyFormatter.format(result.paidAmount, result.account.currency)}.")
-                            .setPositiveButton("Hoàn tất", null)
-                            .show()
+                        ScreenSecurityHelper.showSecure(
+                            AlertDialog.Builder(ctx)
+                                .setTitle("🎉 Thanh toán thành công!")
+                                .setMessage("Đã thanh toán hóa đơn $title với số tiền ${CurrencyFormatter.format(result.paidAmount, result.account.currency)}.")
+                                .setPositiveButton("Hoàn tất", null)
+                        )
                     }
                     LedgerRepository.BillPayResult.InvalidAmount -> {
                         Toast.makeText(ctx, getString(R.string.error_invalid_amount, "VND"), Toast.LENGTH_LONG).show()
@@ -418,15 +424,16 @@ class BillsHubFragment : Fragment() {
         val denominations = arrayOf("50.000 ₫", "100.000 ₫", "200.000 ₫", "500.000 ₫")
         val amounts = doubleArrayOf(50000.0, 100000.0, 200000.0, 500000.0)
 
-        AlertDialog.Builder(requireContext())
-            .setTitle("📱 Nạp tiền điện thoại")
-            .setView(phoneInput)
-            .setItems(denominations) { _, which ->
-                val phone = phoneInput.text.toString().trim().ifEmpty { "0988888888" }
-                confirmAndPayDirect("Nạp ĐT $phone", "bills", phone, amounts[which], null)
-            }
-            .setNegativeButton("Hủy", null)
-            .show()
+        ScreenSecurityHelper.showSecure(
+            AlertDialog.Builder(requireContext())
+                .setTitle("📱 Nạp tiền điện thoại")
+                .setView(phoneInput)
+                .setItems(denominations) { _, which ->
+                    val phone = phoneInput.text.toString().trim().ifEmpty { "0988888888" }
+                    confirmAndPayDirect("Nạp ĐT $phone", "bills", phone, amounts[which], null)
+                }
+                .setNegativeButton("Hủy", null)
+        )
     }
 
     override fun onDestroyView() {

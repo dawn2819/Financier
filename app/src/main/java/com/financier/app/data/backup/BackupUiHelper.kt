@@ -9,9 +9,11 @@ import android.widget.Toast
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.financier.app.R
+import com.financier.app.common.Constants
 import com.financier.app.common.CurrencyFormatter
 import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.data.local.AppDatabase
+import com.financier.app.data.local.DatabaseKeyException
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -77,6 +79,7 @@ object BackupUiHelper {
         context: Context,
         lifecycleOwner: LifecycleOwner,
         backupUri: Uri,
+        allowResetCorruptedDatabase: Boolean = false,
         onRestored: (ProfileBackupManager.RestoreCommitResult) -> Unit
     ) {
         val etRecovery = EditText(context).apply {
@@ -114,7 +117,13 @@ object BackupUiHelper {
                         } ?: throw BackupException("Unable to open the selected backup file.")
                         withContext(Dispatchers.Main) {
                             dialog.dismiss()
-                            showStagedPreviewAndCommitDialog(context, lifecycleOwner, preview, onRestored)
+                            showStagedPreviewAndCommitDialog(
+                                context = context,
+                                lifecycleOwner = lifecycleOwner,
+                                preview = preview,
+                                allowResetCorruptedDatabase = allowResetCorruptedDatabase,
+                                onRestored = onRestored
+                            )
                         }
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main) {
@@ -136,6 +145,7 @@ object BackupUiHelper {
         context: Context,
         lifecycleOwner: LifecycleOwner,
         preview: ProfileBackupManager.StagedBackupPreview,
+        allowResetCorruptedDatabase: Boolean,
         onRestored: (ProfileBackupManager.RestoreCommitResult) -> Unit
     ) {
         val dateStr = if (preview.exportedAtMs > 0L) {
@@ -205,8 +215,8 @@ object BackupUiHelper {
                 val username = etUsername.text?.toString()?.trim()?.lowercase(Locale.US).orEmpty()
                 val pw1 = etNewPassword.text?.toString().orEmpty()
                 val pw2 = etConfirmPassword.text?.toString().orEmpty()
-                if (username.isBlank()) {
-                    Toast.makeText(context, R.string.error_empty_fields, Toast.LENGTH_SHORT).show()
+                if (!Constants.isValidUsername(username)) {
+                    Toast.makeText(context, R.string.username_invalid_format, Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
                 if (pw1.length < 8) {
@@ -233,6 +243,27 @@ object BackupUiHelper {
                             dialog.dismiss()
                             onRestored(result)
                         }
+                    } catch (e: DatabaseKeyException) {
+                        withContext(Dispatchers.Main) {
+                            btnCommit.isEnabled = true
+                            if (!allowResetCorruptedDatabase) {
+                                Toast.makeText(
+                                    context,
+                                    e.message ?: context.getString(R.string.error_generic),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } else {
+                                promptConfirmResetAndRestore(
+                                    context = context,
+                                    lifecycleOwner = lifecycleOwner,
+                                    parentDialog = dialog,
+                                    stagingId = preview.stagingId,
+                                    username = username,
+                                    newPassword = pw1,
+                                    onRestored = onRestored
+                                )
+                            }
+                        }
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main) {
                             btnCommit.isEnabled = true
@@ -247,5 +278,51 @@ object BackupUiHelper {
             }
         }
         dialog.show()
+    }
+
+    private fun promptConfirmResetAndRestore(
+        context: Context,
+        lifecycleOwner: LifecycleOwner,
+        parentDialog: androidx.appcompat.app.AlertDialog,
+        stagingId: String,
+        username: String,
+        newPassword: String,
+        onRestored: (ProfileBackupManager.RestoreCommitResult) -> Unit
+    ) {
+        val confirmDialog = MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.db_reset_recovery_confirm_title)
+            .setMessage(R.string.db_reset_recovery_confirm_msg)
+            .setPositiveButton(R.string.db_reset_recovery_confirm_action) { _, _ ->
+                lifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        val appCtx = context.applicationContext
+                        AppDatabase.resetCorruptedStorageForRecovery(appCtx)
+                        val freshDb = AppDatabase.getDatabase(appCtx)
+                        val result = ProfileBackupManager.commitStagedRestore(
+                            context = appCtx,
+                            db = freshDb,
+                            stagingId = stagingId,
+                            targetUsername = username,
+                            newAccountPassword = newPassword
+                        )
+                        withContext(Dispatchers.Main) {
+                            parentDialog.dismiss()
+                            onRestored(result)
+                        }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                context,
+                                e.message ?: context.getString(R.string.error_generic),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        ScreenSecurityHelper.applySecureFlags(confirmDialog.window)
+        confirmDialog.show()
     }
 }

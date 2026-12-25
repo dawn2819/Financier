@@ -11,6 +11,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.financier.app.R
 import com.financier.app.common.CurrencyFormatter
+import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.databinding.FragmentReportsBinding
 import com.financier.app.ui.transactions.TransactionAdapter
@@ -129,19 +130,20 @@ class ReportsFragment : Fragment() {
             return
         }
         val periodLabel = currentFilterLabel()
-        androidx.appcompat.app.AlertDialog.Builder(ctx)
-            .setTitle(if (isPdf) R.string.export_pdf else R.string.export_csv)
-            .setMessage(getString(R.string.report_export_confirm_message, periodLabel, currentCurrency))
-            .setPositiveButton(R.string.continue_action) { _, _ ->
-                val sdf = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-                if (isPdf) {
-                    createPdfLauncher.launch("financier_report_${sdf.format(Date())}.pdf")
-                } else {
-                    createCsvLauncher.launch("financier_report_${sdf.format(Date())}.csv")
+        ScreenSecurityHelper.showSecure(
+            androidx.appcompat.app.AlertDialog.Builder(ctx)
+                .setTitle(if (isPdf) R.string.export_pdf else R.string.export_csv)
+                .setMessage(getString(R.string.report_export_confirm_message, periodLabel, currentCurrency))
+                .setPositiveButton(R.string.continue_action) { _, _ ->
+                    val sdf = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
+                    if (isPdf) {
+                        createPdfLauncher.launch("financier_report_${sdf.format(Date())}.pdf")
+                    } else {
+                        createCsvLauncher.launch("financier_report_${sdf.format(Date())}.csv")
+                    }
                 }
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+                .setNegativeButton(R.string.cancel, null)
+        )
     }
 
     private fun setupCharts() {
@@ -292,7 +294,7 @@ class ReportsFragment : Fragment() {
 
         binding.pieChart.data = PieData(dataSet)
         binding.pieChart.centerText = CurrencyFormatter.formatShort(items.sumOf { it.amount }, currentCurrency)
-            binding.pieChart.setCenterTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.on_surface))
+        binding.pieChart.setCenterTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.on_surface))
         binding.pieChart.setCenterTextSize(16f)
         binding.pieChart.animateY(800)
         binding.pieChart.invalidate()

@@ -26,4 +26,7 @@ interface P2pTransferDao {
 
     @Query("UPDATE p2p_transfers SET status = :status WHERE id = :transferId")
     suspend fun updateTransferStatus(transferId: Long, status: String)
+
+    @Query("SELECT COUNT(*) FROM p2p_transfers WHERE sender_account_id = :accountId OR recipient_account_id = :accountId")
+    suspend fun countTransfersForAccount(accountId: Long): Int
 }

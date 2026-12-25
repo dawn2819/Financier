@@ -9,9 +9,11 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.financier.app.R
 import com.financier.app.common.AuthVault
+import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SecureStorageException
 import com.financier.app.common.SessionManager
 import com.financier.app.databinding.FragmentCryptoWalletBinding
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,15 +32,19 @@ class CryptoWalletFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val ctx = requireContext()
         runCatching { ctx.deleteSharedPreferences(LEGACY_CRYPTO_PREFS) }
-        binding.cryptoWatchButton.setOnClickListener { watchAddress() }
+        binding.cryptoWatchButton.setOnClickListener {
+            ensureCryptoConsent { watchAddress() }
+        }
         binding.cryptoRefreshButton.setOnClickListener {
             if (!SessionManager.isSessionUnlocked(ctx)) {
                 Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            loadMarket()
-            val address = binding.cryptoAddress.text?.toString()?.trim().orEmpty()
-            if (address.matches(ADDRESS_REGEX)) loadWallet(address, binding.cryptoTokenContract.text?.toString()?.trim().orEmpty())
+            ensureCryptoConsent {
+                loadMarket()
+                val address = binding.cryptoAddress.text?.toString()?.trim().orEmpty()
+                if (address.matches(ADDRESS_REGEX)) loadWallet(address, binding.cryptoTokenContract.text?.toString()?.trim().orEmpty())
+            }
         }
 
         if (!SessionManager.isSessionUnlocked(ctx)) {
@@ -54,10 +60,44 @@ class CryptoWalletFragment : Fragment() {
         }
         binding.cryptoAddress.setText(saved.address)
         binding.cryptoTokenContract.setText(saved.tokenContract)
-        loadMarket()
-        if (saved.address.matches(ADDRESS_REGEX)) {
-            loadWallet(saved.address, saved.tokenContract)
+        if (AuthVault.hasCryptoNetworkConsent(ctx, userId)) {
+            loadMarket()
+            if (saved.address.matches(ADDRESS_REGEX)) {
+                loadWallet(saved.address, saved.tokenContract)
+            }
+        } else {
+            ensureCryptoConsent {
+                loadMarket()
+                if (saved.address.matches(ADDRESS_REGEX)) {
+                    loadWallet(saved.address, saved.tokenContract)
+                }
+            }
         }
+    }
+
+    private fun ensureCryptoConsent(onAllowed: () -> Unit) {
+        val ctx = requireContext()
+        val userId = SessionManager.getUserId(ctx)
+        if (!SessionManager.isSessionUnlocked(ctx) || userId <= 0L) {
+            Toast.makeText(ctx, R.string.p2p_session_locked_error, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (AuthVault.hasCryptoNetworkConsent(ctx, userId)) {
+            onAllowed()
+            return
+        }
+        ScreenSecurityHelper.showSecure(
+            MaterialAlertDialogBuilder(ctx)
+                .setTitle(R.string.crypto_network_consent_title)
+                .setMessage(R.string.crypto_network_consent_msg)
+                .setPositiveButton(R.string.crypto_network_consent_accept) { _, _ ->
+                    if (SessionManager.isSessionUnlocked(ctx)) {
+                        runCatching { AuthVault.setCryptoNetworkConsent(ctx, userId, true) }
+                        onAllowed()
+                    }
+                }
+                .setNegativeButton(R.string.cancel, null)
+        )
     }
 
     private fun watchAddress() {

@@ -142,7 +142,7 @@ class TransactionsViewModel(context: Context, private val userId: Long) : ViewMo
         viewModelScope.launch(Dispatchers.IO) {
             CategoryCatalog.ensureDefaultsForUser(categoryDao, userId, appContext)
             val settings = settingsDao.getSettingsByUser(userId)
-            val accountsList = accountDao.getAccountsByUserSync(userId)
+            val accountsList = accountDao.getAllAccountsIncludingArchivedSync(userId)
             val targetCurrency = settings?.currency ?: "VND"
             val map = accountsList.associate { it.id to it.currency }
             currency.postValue(targetCurrency)

@@ -21,7 +21,7 @@
             android:layout_height="16dp"
             android:layout_gravity="center"
             android:src="@drawable/ic_nav_ai"
-            android:tint="@color/on_primary_container"/>
+            app:tint="@color/on_primary_container"/>
     </com.google.android.material.card.MaterialCardView>
 
     <LinearLayout

@@ -14,6 +14,13 @@ import java.util.Calendar
 
 class DailyNewsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
+        if (action == Intent.ACTION_BOOT_COMPLETED) {
+            DailyNewsScheduler.scheduleDaily8AM(context)
+            return
+        }
+        if (action != DailyNewsScheduler.ACTION_DAILY_NEWS) return
+
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
@@ -32,10 +39,13 @@ class DailyNewsReceiver : BroadcastReceiver() {
 
 object DailyNewsScheduler {
     private const val REQUEST_CODE = 8000
+    const val ACTION_DAILY_NEWS = "com.financier.app.action.DAILY_NEWS"
 
     fun scheduleDaily8AM(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val intent = Intent(context, DailyNewsReceiver::class.java)
+        val intent = Intent(context, DailyNewsReceiver::class.java).apply {
+            action = ACTION_DAILY_NEWS
+        }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             REQUEST_CODE,

@@ -474,22 +474,23 @@ class P2PTransferBottomSheet : BottomSheetDialogFragment() {
                             java.util.Locale.getDefault()
                         ).format(java.util.Date(result.timestampMs))
 
-                        AlertDialog.Builder(ctx)
-                            .setTitle("🎉 Chuyển tiền thành công!")
-                            .setMessage(
-                                "Số tiền: ${CurrencyFormatter.format(result.amount, result.currency)}\n" +
-                                "Người nhận: ${result.recipientDisplayName} (@${result.recipientUsername})\n" +
-                                "Tài khoản nguồn: ${result.senderAccountName}\n" +
-                                "Mã giao dịch: ${result.txCode}\n" +
-                                "Thời gian: $formattedTime\n" +
-                                "Phí giao dịch: Miễn phí (0 ₫)"
-                            )
-                            .setPositiveButton("Hoàn tất") { dialog, _ ->
-                                dialog.dismiss()
-                                dismiss()
-                            }
-                            .setCancelable(false)
-                            .show()
+                        ScreenSecurityHelper.showSecure(
+                            AlertDialog.Builder(ctx)
+                                .setTitle("🎉 Chuyển tiền thành công!")
+                                .setMessage(
+                                    "Số tiền: ${CurrencyFormatter.format(result.amount, result.currency)}\n" +
+                                    "Người nhận: ${result.recipientDisplayName} (@${result.recipientUsername})\n" +
+                                    "Tài khoản nguồn: ${result.senderAccountName}\n" +
+                                    "Mã giao dịch: ${result.txCode}\n" +
+                                    "Thời gian: $formattedTime\n" +
+                                    "Phí giao dịch: Miễn phí (0 ₫)"
+                                )
+                                .setPositiveButton("Hoàn tất") { dialog, _ ->
+                                    dialog.dismiss()
+                                    dismiss()
+                                }
+                                .setCancelable(false)
+                        )
                     }
                     is LedgerRepository.P2pTransferResult.CurrencyMismatch -> {
                         Toast.makeText(

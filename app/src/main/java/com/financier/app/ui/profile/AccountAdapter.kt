@@ -11,7 +11,8 @@ import com.financier.app.data.local.entity.FinancialAccountEntity
 import com.financier.app.databinding.ItemAccountBinding
 
 class AccountAdapter(
-    private val onDeleteClick: (FinancialAccountEntity) -> Unit
+    private val onDeleteClick: (FinancialAccountEntity) -> Unit,
+    private val onAccountClick: ((FinancialAccountEntity) -> Unit)? = null
 ) : ListAdapter<FinancialAccountEntity, AccountAdapter.ViewHolder>(DIFF) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -27,11 +28,12 @@ class AccountAdapter(
         fun bind(account: FinancialAccountEntity) {
             binding.tvAccountName.text = account.name
             val baseType = getTypeDisplay(account.accountType)
-            binding.tvAccountType.text = if (account.accountType == "CREDIT_CARD" && !account.cardLast4.isNullOrBlank()) {
-                "$baseType · •••• ${account.cardLast4}"
-            } else {
-                baseType
+            val details = buildList {
+                add(baseType)
+                if (!account.cardLast4.isNullOrBlank()) add("•••• ${account.cardLast4}")
+                if (account.accountType == "BANK" && account.isLinked) add("SMS")
             }
+            binding.tvAccountType.text = details.joinToString(" · ")
             binding.tvCurrency.text = account.currency
 
             // Color accent
@@ -43,7 +45,11 @@ class AccountAdapter(
                 binding.viewColor.background = gd
             } catch (_: Exception) {}
 
-            // Long press to delete
+            binding.root.setOnClickListener {
+                onAccountClick?.invoke(account)
+            }
+
+            // Long press to delete/archive
             binding.root.setOnLongClickListener {
                 onDeleteClick(account)
                 true

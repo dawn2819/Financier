@@ -12,6 +12,13 @@ object Constants {
     )
 
     val ALLOWED_GEMINI_MODEL_REGEX = Regex("^gemini-[a-z0-9._-]{2,64}$", RegexOption.IGNORE_CASE)
+    val USERNAME_REGEX = Regex("^[a-z0-9._-]{3,32}$")
+    val RESERVED_USERNAMES = setOf("all", "system", "admin", "root", "null", "none")
+
+    fun isValidUsername(username: String): Boolean {
+        val clean = username.trim().lowercase()
+        return USERNAME_REGEX.matches(clean) && clean !in RESERVED_USERNAMES
+    }
 
     // Categories (fallback constants for legacy call sites)
     val EXPENSE_CATEGORIES = listOf(

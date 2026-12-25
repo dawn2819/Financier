@@ -132,44 +132,45 @@ class ManageCategoriesBottomSheet(
             addView(spinnerColor)
         }
 
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.category_add_dialog_title)
-            .setView(container)
-            .setPositiveButton(R.string.save) { _, _ ->
-                val name = etName.text?.toString()?.trim().orEmpty()
-                if (name.isBlank()) {
-                    Toast.makeText(ctx, R.string.category_name_required, Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                val iconKey = iconChoices[spinnerIcon.selectedItemPosition.coerceIn(0, iconChoices.lastIndex)].key
-                val colorHex = colors[spinnerColor.selectedItemPosition.coerceIn(0, colors.lastIndex)]
-                lifecycleScope.launch(Dispatchers.IO) {
-                    val outcome = LedgerRepository.createCategory(
-                        db = AppDatabase.getDatabase(ctx),
-                        userId = userId,
-                        name = name,
-                        type = selectedType,
-                        iconKey = iconKey,
-                        colorHex = colorHex
-                    )
-                    withContext(Dispatchers.Main) {
-                        if (!isAdded) return@withContext
-                        when (outcome) {
-                            is LedgerRepository.CategoryOpResult.Success -> {
-                                loadCategories()
-                                onCategoriesChanged?.invoke()
-                                parentFragmentManager.setFragmentResult("financier_ledger_changed", Bundle.EMPTY)
+        ScreenSecurityHelper.showSecure(
+            MaterialAlertDialogBuilder(ctx)
+                .setTitle(R.string.category_add_dialog_title)
+                .setView(container)
+                .setPositiveButton(R.string.save) { _, _ ->
+                    val name = etName.text?.toString()?.trim().orEmpty()
+                    if (name.isBlank()) {
+                        Toast.makeText(ctx, R.string.category_name_required, Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    val iconKey = iconChoices[spinnerIcon.selectedItemPosition.coerceIn(0, iconChoices.lastIndex)].key
+                    val colorHex = colors[spinnerColor.selectedItemPosition.coerceIn(0, colors.lastIndex)]
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        val outcome = LedgerRepository.createCategory(
+                            db = AppDatabase.getDatabase(ctx),
+                            userId = userId,
+                            name = name,
+                            type = selectedType,
+                            iconKey = iconKey,
+                            colorHex = colorHex
+                        )
+                        withContext(Dispatchers.Main) {
+                            if (!isAdded) return@withContext
+                            when (outcome) {
+                                is LedgerRepository.CategoryOpResult.Success -> {
+                                    loadCategories()
+                                    onCategoriesChanged?.invoke()
+                                    parentFragmentManager.setFragmentResult("financier_ledger_changed", Bundle.EMPTY)
+                                }
+                                LedgerRepository.CategoryOpResult.DuplicateNameOrCode ->
+                                    Toast.makeText(ctx, R.string.category_duplicate_error, Toast.LENGTH_SHORT).show()
+                                else ->
+                                    Toast.makeText(ctx, R.string.category_name_required, Toast.LENGTH_SHORT).show()
                             }
-                            LedgerRepository.CategoryOpResult.DuplicateNameOrCode ->
-                                Toast.makeText(ctx, R.string.category_duplicate_error, Toast.LENGTH_SHORT).show()
-                            else ->
-                                Toast.makeText(ctx, R.string.category_name_required, Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+                .setNegativeButton(R.string.cancel, null)
+        )
     }
 
     private fun showRenameDialog(cat: CategoryEntity) {
@@ -188,39 +189,40 @@ class ManageCategoriesBottomSheet(
             addView(etName)
         }
 
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.category_rename_action)
-            .setView(container)
-            .setPositiveButton(R.string.save) { _, _ ->
-                val newName = etName.text?.toString()?.trim().orEmpty()
-                if (newName.isBlank()) {
-                    Toast.makeText(ctx, R.string.category_name_required, Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                lifecycleScope.launch(Dispatchers.IO) {
-                    val outcome = LedgerRepository.renameOrUpdateCategory(
-                        db = AppDatabase.getDatabase(ctx),
-                        userId = userId,
-                        categoryId = cat.id,
-                        newName = newName
-                    )
-                    withContext(Dispatchers.Main) {
-                        if (!isAdded) return@withContext
-                        when (outcome) {
-                            is LedgerRepository.CategoryOpResult.Success -> {
-                                loadCategories()
-                                onCategoriesChanged?.invoke()
-                                parentFragmentManager.setFragmentResult("financier_ledger_changed", Bundle.EMPTY)
+        ScreenSecurityHelper.showSecure(
+            MaterialAlertDialogBuilder(ctx)
+                .setTitle(R.string.category_rename_action)
+                .setView(container)
+                .setPositiveButton(R.string.save) { _, _ ->
+                    val newName = etName.text?.toString()?.trim().orEmpty()
+                    if (newName.isBlank()) {
+                        Toast.makeText(ctx, R.string.category_name_required, Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        val outcome = LedgerRepository.renameOrUpdateCategory(
+                            db = AppDatabase.getDatabase(ctx),
+                            userId = userId,
+                            categoryId = cat.id,
+                            newName = newName
+                        )
+                        withContext(Dispatchers.Main) {
+                            if (!isAdded) return@withContext
+                            when (outcome) {
+                                is LedgerRepository.CategoryOpResult.Success -> {
+                                    loadCategories()
+                                    onCategoriesChanged?.invoke()
+                                    parentFragmentManager.setFragmentResult("financier_ledger_changed", Bundle.EMPTY)
+                                }
+                                LedgerRepository.CategoryOpResult.DuplicateNameOrCode ->
+                                    Toast.makeText(ctx, R.string.category_duplicate_error, Toast.LENGTH_SHORT).show()
+                                else -> Unit
                             }
-                            LedgerRepository.CategoryOpResult.DuplicateNameOrCode ->
-                                Toast.makeText(ctx, R.string.category_duplicate_error, Toast.LENGTH_SHORT).show()
-                            else -> Unit
                         }
                     }
                 }
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+                .setNegativeButton(R.string.cancel, null)
+        )
     }
 
     private fun toggleArchive(cat: CategoryEntity) {

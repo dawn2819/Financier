@@ -79,13 +79,14 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
             val settings = settingsDao.getSettingsByUser(userId)
             val targetCurrency = settings?.currency ?: "VND"
 
-            val accounts = accountDao.getAccountsByUserSync(userId)
-            val accountCurrencyMap = accounts.associate { it.id to it.currency }
+            val allAccounts = accountDao.getAllAccountsIncludingArchivedSync(userId)
+            val accounts = allAccounts.filter { it.isActive }
+            val accountCurrencyMap = allAccounts.associate { it.id to it.currency }
             val requestedAccountId = settings?.selectedAccountId ?: -1L
             val selectedAccountId = requestedAccountId.takeIf { id ->
                 id == -1L || accounts.any { it.id == id }
             } ?: -1L
-            val filteredAccounts = if (selectedAccountId == -1L) accounts else accounts.filter { it.id == selectedAccountId }
+            val filteredAccounts = if (selectedAccountId == -1L) allAccounts else accounts.filter { it.id == selectedAccountId }
 
             val tz = TimeZone.getDefault()
             val nowMs = System.currentTimeMillis()

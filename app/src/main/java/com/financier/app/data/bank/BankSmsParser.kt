@@ -3,7 +3,7 @@ package com.financier.app.data.bank
 import com.financier.app.common.MoneyValidator
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Locale
 
 data class ParsedBankTransaction(
@@ -16,16 +16,30 @@ data class ParsedBankTransaction(
 )
 
 object BankSmsParser {
-    private val bankSenderPatterns = listOf(
-        Regex("(^|[^A-Z0-9])(VCB|VIETCOMBANK)([^A-Z0-9]|$)"),
-        Regex("(^|[^A-Z0-9])(TCB|TECHCOMBANK)([^A-Z0-9]|$)"),
-        Regex("(^|[^A-Z0-9])(MB|MBBANK)([^A-Z0-9]|$)"),
-        Regex("(^|[^A-Z0-9])ACB([^A-Z0-9]|$)"),
-        Regex("(^|[^A-Z0-9])(VPB|VPBANK)([^A-Z0-9]|$)"),
-        Regex("(^|[^A-Z0-9])BIDV([^A-Z0-9]|$)"),
-        Regex("(^|[^A-Z0-9])(AGR|AGRIBANK)([^A-Z0-9]|$)"),
-        Regex("(^|[^A-Z0-9])(VTB|VIETINBANK)([^A-Z0-9]|$)"),
-        Regex("(^|[^A-Z0-9])(TPB|TPBANK)([^A-Z0-9]|$)")
+    val SUPPORTED_BANKS = listOf(
+        "Vietcombank",
+        "Techcombank",
+        "MB Bank",
+        "BIDV",
+        "Agribank",
+        "VietinBank",
+        "ACB",
+        "VPBank",
+        "TPBank",
+        "Sacombank"
+    )
+
+    private val bankSenderMatchers: List<Pair<Regex, String>> = listOf(
+        Regex("(^|[^A-Z0-9])(VCB|VIETCOMBANK)([^A-Z0-9]|$)") to "Vietcombank",
+        Regex("(^|[^A-Z0-9])(TCB|TECHCOMBANK)([^A-Z0-9]|$)") to "Techcombank",
+        Regex("(^|[^A-Z0-9])(MB|MBBANK)([^A-Z0-9]|$)") to "MB Bank",
+        Regex("(^|[^A-Z0-9])ACB([^A-Z0-9]|$)") to "ACB",
+        Regex("(^|[^A-Z0-9])(VPB|VPBANK)([^A-Z0-9]|$)") to "VPBank",
+        Regex("(^|[^A-Z0-9])BIDV([^A-Z0-9]|$)") to "BIDV",
+        Regex("(^|[^A-Z0-9])(AGR|AGRIBANK)([^A-Z0-9]|$)") to "Agribank",
+        Regex("(^|[^A-Z0-9])(VTB|VIETINBANK)([^A-Z0-9]|$)") to "VietinBank",
+        Regex("(^|[^A-Z0-9])(TPB|TPBANK)([^A-Z0-9]|$)") to "TPBank",
+        Regex("(^|[^A-Z0-9])(STB|SACOMBANK)([^A-Z0-9]|$)") to "Sacombank"
     )
 
     // Matches signed delta with explicit currency indicator to reject phone numbers/dates/ambiguous bare integers.
@@ -34,24 +48,9 @@ object BankSmsParser {
     )
 
     fun parse(sender: String, body: String): ParsedBankTransaction? {
-        if (!isBankSender(sender)) return null
+        val bankName = detectBank(sender) ?: return null
         val cleanBody = body.replace("\r\n", " ").replace("\n", " ").trim()
         if (cleanBody.isEmpty()) return null
-        val normalizedSender = sender.uppercase(Locale.ROOT)
-
-        // 1. Detect Bank
-        val bankName = when {
-            normalizedSender.contains("VCB") || normalizedSender.contains("VIETCOMBANK") -> "Vietcombank"
-            normalizedSender.contains("TCB") || normalizedSender.contains("TECHCOMBANK") -> "Techcombank"
-            normalizedSender.contains("MB") || normalizedSender.contains("MBBANK") -> "MB Bank"
-            normalizedSender.contains("ACB") -> "ACB"
-            normalizedSender.contains("VPB") || normalizedSender.contains("VPBANK") -> "VPBank"
-            normalizedSender.contains("BIDV") -> "BIDV"
-            normalizedSender.contains("AGR") || normalizedSender.contains("AGRIBANK") -> "Agribank"
-            normalizedSender.contains("VTB") || normalizedSender.contains("VIETINBANK") -> "VietinBank"
-            normalizedSender.contains("TPB") || normalizedSender.contains("TPBANK") -> "TPBank"
-            else -> return null
-        }
 
         // 2. Extract sign, currency, and exact decimal amount
         val amountMatch = SIGNED_AMOUNT_REGEX.find(cleanBody) ?: return null
@@ -82,31 +81,27 @@ object BankSmsParser {
             note = "Giao dịch qua SMS ngân hàng $bankName"
         }
 
-        // 4. Extract Date
-        val dateRegex = Regex("(\\d{2}[/-]\\d{2}[/-]\\d{4}|\\d{2}[/-]\\d{2})")
+        // 4. Extract Date without default-1970 leap-year corruption (supports dd/MM or dd/MM/yyyy)
+        val dateRegex = Regex("(?<![A-Za-z0-9])(\\d{2})[/-](\\d{2})(?:[/-](\\d{4}))?(?![A-Za-z0-9])")
         val dateMatch = dateRegex.find(cleanBody)
         var dateMs = System.currentTimeMillis()
         if (dateMatch != null) {
-            val dateStr = dateMatch.groupValues[1]
-            try {
-                val format = if (dateStr.contains("/")) {
-                    if (dateStr.length == 5) SimpleDateFormat("dd/MM", Locale.getDefault())
-                    else SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-                } else {
-                    if (dateStr.length == 5) SimpleDateFormat("dd-MM", Locale.getDefault())
-                    else SimpleDateFormat("dd-MM-yyyy", Locale.getDefault())
-                }
-                format.parse(dateStr)?.let {
-                    dateMs = it.time
-                    if (dateStr.length == 5) {
-                        val cal = java.util.Calendar.getInstance()
-                        val currentYear = cal.get(java.util.Calendar.YEAR)
-                        cal.time = it
-                        cal.set(java.util.Calendar.YEAR, currentYear)
+            val day = dateMatch.groupValues[1].toIntOrNull()
+            val month = dateMatch.groupValues[2].toIntOrNull()
+            val explicitYear = dateMatch.groupValues[3].toIntOrNull()
+            if (day != null && month != null && month in 1..12 && day in 1..31) {
+                try {
+                    val cal = Calendar.getInstance()
+                    val targetYear = explicitYear ?: cal.get(Calendar.YEAR)
+                    if (targetYear in 2000..2100) {
+                        cal.isLenient = false
+                        cal.set(Calendar.YEAR, targetYear)
+                        cal.set(Calendar.MONTH, month - 1)
+                        cal.set(Calendar.DAY_OF_MONTH, day)
                         dateMs = cal.timeInMillis
                     }
+                } catch (_: Exception) {
                 }
-            } catch (_: Exception) {
             }
         }
 
@@ -177,8 +172,10 @@ object BankSmsParser {
         return bd.setScale(allowedScale, RoundingMode.UNNECESSARY)
     }
 
-    fun isBankSender(sender: String): Boolean {
+    private fun detectBank(sender: String): String? {
         val normalized = sender.uppercase(Locale.ROOT)
-        return bankSenderPatterns.any { it.containsMatchIn(normalized) }
+        return bankSenderMatchers.firstOrNull { (regex, _) -> regex.containsMatchIn(normalized) }?.second
     }
+
+    fun isBankSender(sender: String): Boolean = detectBank(sender) != null
 }

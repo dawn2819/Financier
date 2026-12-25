@@ -516,4 +516,18 @@
     <string name="device_env_dialog_body">Tùy chọn nhà phát triển: %1$s\nDấu hiệu root cục bộ: %2$s\n\nLưu ý tư vấn: Kiểm tra cục bộ chỉ mang tính tham khảo, có thể báo nhầm hoặc không đọc được trên một số thiết bị. Bật Tùy chọn nhà phát triển riêng lẻ hoặc trạng thái chưa xác định vẫn cho phép bạn tiếp tục quản lý sổ tài chính bình thường.</string>
     <string name="device_env_root_toast">Cảnh báo tư vấn: Phát hiện dấu hiệu môi trường có quyền root. Bạn vẫn dùng được sổ bình thường, nhưng hãy thận trọng với ứng dụng lạ.</string>
     <string name="notifications_permission_denied_notice">Chưa cấp quyền thông báo hệ thống. Trạng thái cảnh báo ngân sách vẫn tiếp tục hiển thị trực tiếp bên trong ứng dụng.</string>
+    <string name="no_account_prompt">Chưa có tài khoản? </string>
+    <string name="username_invalid_format">Tên đăng nhập phải dài 3–32 ký tự (a-z, 0-9, ., _, -) và không trùng từ khóa hệ thống.</string>
+    <string name="db_reset_recovery_confirm_title">Đặt lại kho dữ liệu hỏng?</string>
+    <string name="db_reset_recovery_confirm_msg">Bản sao lưu đã được giải mã và xác thực thành công. Vì khóa kho dữ liệu cũ không còn mở được, tiếp tục sẽ xóa kho hỏng hiện tại để tạo kho mã hóa mới và nạp lại dữ liệu từ bản sao lưu.</string>
+    <string name="db_reset_recovery_confirm_action">Xóa kho hỏng &amp; Khôi phục</string>
+    <string name="account_archived_notice">Tài khoản đã có giao dịch/P2P nên được lưu trữ để bảo toàn lịch sử sổ cái.</string>
+    <string name="account_deleted_notice">Đã xóa tài khoản chưa phát sinh giao dịch.</string>
+    <string name="account_delete_message_safe">Lưu trữ \"%1$s\" nếu đã có giao dịch (giữ nguyên lịch sử P2P/sổ cái), hoặc xóa hẳn nếu chưa từng sử dụng?</string>
+    <string name="account_manage_sms_title">Cấu hình SMS &amp; Thẻ</string>
+    <string name="account_sms_linked_checkbox">Cho phép tự động đọc SMS ngân hàng</string>
+    <string name="account_last4_hint">4 số cuối thẻ/tài khoản (tùy chọn)</string>
+    <string name="crypto_network_consent_title">Tra cứu dữ liệu Crypto chỉ-đọc</string>
+    <string name="crypto_network_consent_msg">Mục Crypto sẽ gửi yêu cầu chỉ-đọc tới CoinGecko và BNB Chain RPC công khai để lấy giá và số dư địa chỉ ví công khai bạn nhập. Ứng dụng không lưu hay gửi khóa bí mật. Bạn có đồng ý tra cứu?</string>
+    <string name="crypto_network_consent_accept">Đồng ý tra cứu</string>
 </resources>

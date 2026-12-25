@@ -87,7 +87,7 @@ class FinanceWidgetProvider : AppWidgetProvider() {
             val settings = db.settingsDao().getSettingsByUser(userId)
             val currency = settings?.currency ?: "VND"
 
-            val accounts = db.financialAccountDao().getAccountsByUserSync(userId)
+            val accounts = db.financialAccountDao().getAllAccountsIncludingArchivedSync(userId)
             val accountCurrencies = accounts.associate { it.id to it.currency }
 
             val now = Calendar.getInstance()

@@ -15,6 +15,7 @@ import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.financier.app.R
 import com.financier.app.common.CurrencyFormatter
+import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.databinding.FragmentDashboardBinding
 import com.financier.app.ui.transactions.TransactionAdapter
@@ -133,14 +134,15 @@ class DashboardFragment : Fragment() {
             val selectedId = viewModel.selectedAccountId.value ?: -1L
             val selected = if (selectedId == -1L) 0 else
                 accounts.indexOfFirst { it.id == selectedId }.let { if (it < 0) 0 else it + 1 }
-            AlertDialog.Builder(requireContext())
-                .setTitle(R.string.select_account)
-                .setSingleChoiceItems(names, selected) { dialog, which ->
-                    viewModel.selectAccount(if (which == 0) -1L else accounts[which - 1].id)
-                    dialog.dismiss()
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            ScreenSecurityHelper.showSecure(
+                AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.select_account)
+                    .setSingleChoiceItems(names, selected) { dialog, which ->
+                        viewModel.selectAccount(if (which == 0) -1L else accounts[which - 1].id)
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+            )
         }
 
         // Avatar click → navigate to Profile

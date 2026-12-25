@@ -99,11 +99,11 @@
                     android:textStyle="bold" />
                 <LinearLayout android:id="@+id/row_manage_accounts" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/manage_accounts" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
                 </LinearLayout>
                 <LinearLayout android:id="@+id/row_manage_categories" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/manage_categories_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
                 </LinearLayout>
             </LinearLayout>
         </androidx.cardview.widget.CardView>
@@ -141,7 +141,7 @@
                     android:gravity="center_vertical">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/language_label" android:textSize="15sp" android:textColor="@color/on_surface"/>
                     <TextView android:id="@+id/tv_language" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Tiếng Việt" android:textSize="14sp" android:textColor="@color/on_surface_variant"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:layout_marginStart="4dp"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:layout_marginStart="4dp"/>
                 </LinearLayout>
 
                 <!-- Currency row -->
@@ -153,7 +153,7 @@
                     android:gravity="center_vertical">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/currency_label" android:textSize="15sp" android:textColor="@color/on_surface"/>
                     <TextView android:id="@+id/tv_currency" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="VND" android:textSize="14sp" android:textColor="@color/on_surface_variant"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:layout_marginStart="4dp"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:layout_marginStart="4dp"/>
                 </LinearLayout>
 
                 <LinearLayout
@@ -167,7 +167,7 @@
                     android:focusable="true">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/appearance_label" android:textSize="15sp" android:textColor="@color/on_surface"/>
                     <TextView android:id="@+id/tv_appearance" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/theme_system" android:textSize="14sp" android:textColor="@color/on_surface_variant"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:layout_marginStart="4dp" android:importantForAccessibility="no"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:layout_marginStart="4dp" android:importantForAccessibility="no"/>
                 </LinearLayout>
 
                 <TextView
@@ -224,7 +224,7 @@
                     android:focusable="true">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/app_pin_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
                     <TextView android:id="@+id/tv_app_pin_status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/app_pin_status_off" android:textSize="13sp" android:textColor="@color/on_surface_variant" android:layout_marginEnd="4dp"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
                 </LinearLayout>
                 <LinearLayout
                     android:id="@+id/row_lock_now"
@@ -236,7 +236,7 @@
                     android:clickable="true"
                     android:focusable="true">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/lock_now_label" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
                 </LinearLayout>
                 <LinearLayout
                     android:id="@+id/row_backup_export"
@@ -248,7 +248,7 @@
                     android:clickable="true"
                     android:focusable="true">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/backup_export_row" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
                 </LinearLayout>
                 <LinearLayout
                     android:id="@+id/row_backup_restore"
@@ -260,7 +260,7 @@
                     android:clickable="true"
                     android:focusable="true">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/backup_restore_row" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
                 </LinearLayout>
                 <LinearLayout
                     android:id="@+id/row_device_environment"
@@ -273,7 +273,7 @@
                     android:focusable="true">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/device_env_row_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
                     <TextView android:id="@+id/tv_device_environment_status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/device_env_status_normal" android:textSize="13sp" android:textColor="@color/on_surface_variant" android:layout_marginEnd="4dp"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
                 </LinearLayout>
                 <TextView
                     android:layout_width="wrap_content"
@@ -286,15 +286,15 @@
                     android:textColor="@color/on_surface_variant" />
                 <LinearLayout android:id="@+id/row_bank_link" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/bank_link_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant"/>
                 </LinearLayout>
                 <LinearLayout android:id="@+id/row_nearby_atms" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/nearby_places_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant"/>
                 </LinearLayout>
                 <LinearLayout android:id="@+id/row_crypto_wallet" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/crypto_wallet_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" android:tint="@color/on_surface_variant"/>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant"/>
                 </LinearLayout>
             </LinearLayout>
         </androidx.cardview.widget.CardView>

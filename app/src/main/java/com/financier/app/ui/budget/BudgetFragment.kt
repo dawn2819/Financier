@@ -8,6 +8,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.financier.app.common.CurrencyFormatter
+import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.databinding.FragmentBudgetBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -41,12 +42,13 @@ class BudgetFragment : Fragment() {
 
     private fun setupRecyclerView() {
         adapter = BudgetAdapter(onDeleteClick = { item ->
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle(com.financier.app.R.string.delete_budget_title)
-                .setMessage(getString(com.financier.app.R.string.delete_budget_message, item.categoryDisplayName))
-                .setPositiveButton(com.financier.app.R.string.delete) { _, _ -> viewModel.deleteBudget(item.budget) }
-                .setNegativeButton(com.financier.app.R.string.cancel, null)
-                .show()
+            ScreenSecurityHelper.showSecure(
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(com.financier.app.R.string.delete_budget_title)
+                    .setMessage(getString(com.financier.app.R.string.delete_budget_message, item.categoryDisplayName))
+                    .setPositiveButton(com.financier.app.R.string.delete) { _, _ -> viewModel.deleteBudget(item.budget) }
+                    .setNegativeButton(com.financier.app.R.string.cancel, null)
+            )
         })
         binding.rvBudgets.layoutManager = LinearLayoutManager(requireContext())
         binding.rvBudgets.adapter = adapter

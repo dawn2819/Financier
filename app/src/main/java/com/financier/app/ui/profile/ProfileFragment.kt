@@ -620,15 +620,18 @@ class ProfileFragment : Fragment() {
         val modes = arrayOf(AppThemePreferences.SYSTEM, AppThemePreferences.LIGHT, AppThemePreferences.DARK)
         val selected = AppThemePreferences.selectedMode(requireContext())
         val checked = modes.indexOf(selected).takeIf { it >= 0 } ?: 0
-        android.app.AlertDialog.Builder(requireContext())
-            .setTitle(R.string.appearance_title)
-            .setSingleChoiceItems(options, checked) { dialog, which ->
-                AppThemePreferences.saveAndApply(requireContext(), modes[which])
-                binding.tvAppearance.text = options[which]
-                dialog.dismiss()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        ScreenSecurityHelper.showSecure(
+            android.app.AlertDialog.Builder(requireContext())
+                .setTitle(R.string.appearance_title)
+                .setSingleChoiceItems(options, checked) { dialog, which ->
+                    val chosenMode = modes[which]
+                    AppThemePreferences.saveAndApply(requireContext(), chosenMode)
+                    saveSettings { it.copy(darkMode = chosenMode != AppThemePreferences.LIGHT) }
+                    binding.tvAppearance.text = options[which]
+                    dialog.dismiss()
+                }
+                .setNegativeButton(R.string.cancel, null)
+        )
     }
 
     private fun saveSettings(update: (AppSettingsEntity) -> AppSettingsEntity) {

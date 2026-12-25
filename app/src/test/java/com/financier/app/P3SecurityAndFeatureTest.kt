@@ -13,6 +13,7 @@ import com.financier.app.data.local.AppDatabase
 import com.financier.app.data.local.entity.AppSettingsEntity
 import com.financier.app.data.local.entity.BankSmsLogEntity
 import com.financier.app.data.local.entity.FinancialAccountEntity
+import com.financier.app.data.local.entity.P2pTransferEntity
 import com.financier.app.data.local.entity.TransactionEntity
 import com.financier.app.data.local.entity.UserEntity
 import com.financier.app.data.repository.BudgetAlertManager
@@ -20,6 +21,7 @@ import com.financier.app.data.repository.LedgerRepository
 import com.financier.app.data.repository.TransactionFilter
 import com.financier.app.data.repository.TransactionFilterCriteria
 import com.financier.app.data.repository.TransactionPeriod
+import com.financier.app.ui.profile.ManageAccountsViewModel
 import com.financier.app.ui.reports.CategorySpending
 import com.financier.app.ui.reports.ReportExportHelper
 import com.financier.app.ui.reports.ReportsViewModel
@@ -559,6 +561,75 @@ class P3SecurityAndFeatureTest {
 
             val deleteRes = LedgerRepository.deleteOrReverseTransaction(db, uid, billTx.id)
             assertTrue(deleteRes is LedgerRepository.DeleteTxOutcome.NotAllowedOrAlreadyReversed)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun manageAccounts_softArchivesTxAndP2pReferencedAccountsWithoutCascadeOrphan() = runBlocking {
+        val db = openTestDb("p3_archive_accounts.db")
+        try {
+            val aliceId = db.userDao().insertUser(UserEntity(username = "alice", displayName = "Alice", passwordHash = "h"))
+            val bobId = db.userDao().insertUser(UserEntity(username = "bob", displayName = "Bob", passwordHash = "h"))
+
+            val emptyAccId = db.financialAccountDao().insertAccount(
+                FinancialAccountEntity(userId = aliceId, name = "Empty Wallet", accountType = "CASH", currency = "VND")
+            )
+            val txAccId = db.financialAccountDao().insertAccount(
+                FinancialAccountEntity(userId = aliceId, name = "Daily Bank", accountType = "BANK", currency = "USD", isLinked = true, cardLast4 = "4321")
+            )
+            val p2pAccId = db.financialAccountDao().insertAccount(
+                FinancialAccountEntity(userId = aliceId, name = "P2P Vault", accountType = "BANK", currency = "VND", isLinked = true, cardLast4 = "9999")
+            )
+            val bobAccId = db.financialAccountDao().insertAccount(
+                FinancialAccountEntity(userId = bobId, name = "Bob Bank", accountType = "BANK", currency = "VND")
+            )
+
+            db.settingsDao().insertSettings(AppSettingsEntity(userId = aliceId, currency = "VND", selectedAccountId = p2pAccId))
+            val senderTxId = db.transactionDao().insertTransaction(
+                TransactionEntity(userId = aliceId, accountId = txAccId, amount = 25.0, type = "EXPENSE", category = "food", note = "Lunch", dateMs = 1_760_000_000_000L)
+            )
+            val recipientTxId = db.transactionDao().insertTransaction(
+                TransactionEntity(userId = bobId, accountId = bobAccId, amount = 100_000.0, type = "INCOME", category = "transfer", note = "From Alice", dateMs = 1_760_000_001_000L)
+            )
+            db.p2pTransferDao().insertTransfer(
+                P2pTransferEntity(
+                    clientRequestId = "req-archive-check-1",
+                    senderUserId = aliceId,
+                    recipientUserId = bobId,
+                    senderAccountId = p2pAccId,
+                    recipientAccountId = bobAccId,
+                    currency = "VND",
+                    amount = 100_000.0,
+                    note = "Split",
+                    txCode = "P2P-ARCH1",
+                    senderTxId = senderTxId,
+                    recipientTxId = recipientTxId
+                )
+            )
+
+            // Unreferenced account is hard-deleted
+            val deleted = ManageAccountsViewModel.removeOrArchiveAccount(db, aliceId, emptyAccId)
+            assertEquals(ManageAccountsViewModel.AccountRemoveOutcome.DELETED, deleted)
+            assertNull(db.financialAccountDao().getAccountByIdForUser(emptyAccId, aliceId))
+
+            // Account with transactions is archived instead of cascaded
+            val archivedTxAcc = ManageAccountsViewModel.removeOrArchiveAccount(db, aliceId, txAccId)
+            assertEquals(ManageAccountsViewModel.AccountRemoveOutcome.ARCHIVED, archivedTxAcc)
+            assertEquals(1, db.transactionDao().countTransactionsForAccount(aliceId, txAccId))
+
+            // Account referenced only in p2p_transfers is also archived (preserving P2P history & resetting selectedAccountId)
+            val archivedP2pAcc = ManageAccountsViewModel.removeOrArchiveAccount(db, aliceId, p2pAccId)
+            assertEquals(ManageAccountsViewModel.AccountRemoveOutcome.ARCHIVED, archivedP2pAcc)
+            assertEquals(1, db.p2pTransferDao().countTransfersForAccount(p2pAccId))
+            assertEquals(-1L, db.settingsDao().getSettingsByUser(aliceId)!!.selectedAccountId)
+
+            val activeIds = db.financialAccountDao().getAccountsByUserSync(aliceId).map { it.id }
+            assertTrue(activeIds.isEmpty())
+            val allIncludingArchived = db.financialAccountDao().getAllAccountsIncludingArchivedSync(aliceId)
+            assertEquals(listOf(txAccId, p2pAccId), allIncludingArchived.map { it.id })
+            assertTrue(allIncludingArchived.all { !it.isActive && !it.isLinked })
         } finally {
             db.close()
         }

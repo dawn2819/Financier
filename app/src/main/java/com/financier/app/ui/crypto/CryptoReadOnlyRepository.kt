@@ -1,17 +1,33 @@
 package com.financier.app.ui.crypto
 
+import okhttp3.ConnectionSpec
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.TimeUnit
 
 /** Read-only market and BNB Chain calls. This class never signs or broadcasts transactions. */
 internal object CryptoReadOnlyRepository {
     data class MarketPrice(val usd: String, val vnd: String, val change24h: String)
     data class MarketSnapshot(val bitcoin: MarketPrice, val bnb: MarketPrice)
     data class WalletSnapshot(val bnb: String, val token: String? = null, val tokenSymbol: String? = null)
+
+    internal val client = OkHttpClient.Builder()
+        .connectionSpecs(listOf(ConnectionSpec.RESTRICTED_TLS, ConnectionSpec.MODERN_TLS))
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .writeTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     fun getMarketSnapshot(): MarketSnapshot {
         val json = JSONObject(get("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,binancecoin&vs_currencies=usd,vnd&include_24hr_change=true"))
@@ -65,26 +81,21 @@ internal object CryptoReadOnlyRepository {
     private fun post(url: String, body: String): String = request(url, body)
 
     private fun request(url: String, body: String?): String {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = if (body == null) "GET" else "POST"
-            connectTimeout = 10_000
-            readTimeout = 10_000
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "Financier-Android/1.0")
-            if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-            }
+        val builder = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", "Financier-Android/1.0")
+        if (body != null) {
+            builder.post(body.toRequestBody(JSON_MEDIA_TYPE))
+        } else {
+            builder.get()
         }
-        try {
-            if (body != null) connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            return response
-        } finally {
-            connection.disconnect()
+        client.newCall(builder.build()).execute().use { response ->
+            val responseBody = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IllegalStateException("HTTP ${response.code}")
+            }
+            return responseBody
         }
     }
 }

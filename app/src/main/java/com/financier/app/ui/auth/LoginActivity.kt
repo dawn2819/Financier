@@ -18,6 +18,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.financier.app.MainActivity
 import com.financier.app.R
+import com.financier.app.common.AppThemePreferences
 import com.financier.app.common.AuthVault
 import com.financier.app.common.BiometricCryptoManager
 import com.financier.app.common.LocaleHelper
@@ -43,6 +44,8 @@ class LoginActivity : AppCompatActivity() {
 
     private var isLockedSessionMode = false
     private var isPinUnlockMode = false
+    private var isSecureStorageBlocked = false
+    private var isDbRecoveryMode = false
     private var lockedUserId = -1L
     private var lockedUsername = ""
     private var lockedUserHasPin = false
@@ -52,7 +55,12 @@ class LoginActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri ?: return@registerForActivityResult
-        BackupUiHelper.startRestoreFlow(this, this, uri) { result ->
+        BackupUiHelper.startRestoreFlow(
+            context = this,
+            lifecycleOwner = this,
+            backupUri = uri,
+            allowResetCorruptedDatabase = isDbRecoveryMode
+        ) { result ->
             android.widget.Toast.makeText(
                 this,
                 getString(
@@ -74,14 +82,20 @@ class LoginActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ScreenSecurityHelper.applySecureWindow(this)
+        AppThemePreferences.apply(this)
         requestHighRefreshRate()
 
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         if (!SessionManager.isSecureStorageHealthy(this)) {
+            isSecureStorageBlocked = true
             setupListeners()
             binding.btnLogin.isEnabled = false
+            binding.tvRegister.isEnabled = false
+            binding.tvRegister.alpha = 0.4f
+            binding.tvRestoreBackup.isEnabled = false
+            binding.tvRestoreBackup.alpha = 0.4f
             showError(getString(R.string.keystore_unavailable_error))
             return
         }
@@ -89,8 +103,11 @@ class LoginActivity : AppCompatActivity() {
         db = try {
             AppDatabase.getDatabase(this)
         } catch (_: DatabaseKeyException) {
+            isDbRecoveryMode = true
             setupListeners()
             binding.btnLogin.isEnabled = false
+            binding.tvRegister.isEnabled = false
+            binding.tvRegister.alpha = 0.4f
             showError(getString(R.string.db_recovery_required_error))
             return
         }
@@ -101,10 +118,14 @@ class LoginActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (!SessionManager.isSecureStorageHealthy(this)) {
+            isSecureStorageBlocked = true
             binding.btnLogin.isEnabled = false
+            binding.tvRegister.isEnabled = false
+            binding.tvRegister.alpha = 0.4f
             showError(getString(R.string.keystore_unavailable_error))
             return
         }
+        if (isDbRecoveryMode) return
         if (isLockedSessionMode && SessionManager.isLoggedIn(this)) {
             SessionManager.requiresReauthentication(this)
         }
@@ -139,15 +160,11 @@ class LoginActivity : AppCompatActivity() {
 
                 val settings = db.settingsDao().getSettingsByUser(userId)
                 val biometricEnabled = settings?.biometricEnabled ?: false
-                val darkMode = settings?.darkMode ?: true
                 val hasPin = AuthVault.hasAppPin(this@LoginActivity, userId)
                 val bioReady = biometricEnabled && BiometricCryptoManager.isProfileBiometricReady(this@LoginActivity, userId)
 
                 withContext(Dispatchers.Main) {
-                    val targetMode = if (darkMode) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
-                    if (AppCompatDelegate.getDefaultNightMode() != targetMode) {
-                        AppCompatDelegate.setDefaultNightMode(targetMode)
-                    }
+                    AppThemePreferences.apply(this@LoginActivity, settings?.darkMode)
 
                     if (!requiresAuthentication && SessionManager.isSessionUnlocked(this@LoginActivity)) {
                         SessionManager.clearBackgroundedAt(this@LoginActivity)
@@ -421,15 +438,29 @@ class LoginActivity : AppCompatActivity() {
         }
 
         binding.tvRegister.setOnClickListener {
+            if (isSecureStorageBlocked || isDbRecoveryMode) return@setOnClickListener
             RegisterDialog().show(supportFragmentManager, "register")
         }
 
         binding.tvRestoreBackup.setOnClickListener {
+            if (isSecureStorageBlocked) return@setOnClickListener
             openRestoreBackupLauncher.launch(arrayOf("*/*"))
         }
     }
 
     fun onRegisterSuccess(registeredUsername: String) {
+        if (isDbRecoveryMode) {
+            try {
+                db = AppDatabase.getDatabase(this)
+                isDbRecoveryMode = false
+                binding.btnLogin.isEnabled = true
+                binding.tvRegister.isEnabled = true
+                binding.tvRegister.alpha = 1f
+            } catch (_: DatabaseKeyException) {
+                showError(getString(R.string.db_recovery_required_error))
+                return
+            }
+        }
         if (isLockedSessionMode) {
             SessionManager.clearSession(this)
             enterFullLoginMode()
@@ -631,10 +662,7 @@ class LoginActivity : AppCompatActivity() {
         }
         settings?.let {
             withContext(Dispatchers.Main) {
-                val targetMode = if (it.darkMode) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
-                if (AppCompatDelegate.getDefaultNightMode() != targetMode) {
-                    AppCompatDelegate.setDefaultNightMode(targetMode)
-                }
+                AppThemePreferences.apply(this@LoginActivity, it.darkMode)
             }
             LocaleHelper.setLocale(this, it.language)
         }

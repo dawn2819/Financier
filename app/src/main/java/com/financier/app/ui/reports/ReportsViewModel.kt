@@ -79,7 +79,7 @@ class ReportsViewModel(context: Context, private val userId: Long) : ViewModel()
         val settings = settingsDao.getSettingsByUser(userId)
         val targetCurrency = settings?.currency ?: "VND"
 
-        val accounts = accountDao.getAccountsByUserSync(userId)
+        val accounts = accountDao.getAllAccountsIncludingArchivedSync(userId)
         val accountCurrencyMap = accounts.associate { it.id to it.currency }
 
         CategoryCatalog.ensureDefaultsForUser(categoryDao, userId, appContext)
@@ -170,7 +170,7 @@ class ReportsViewModel(context: Context, private val userId: Long) : ViewModel()
         val targetCurrency = settings?.currency ?: "VND"
         val scale = MoneyValidator.scaleForCurrency(targetCurrency)
 
-        val accounts = accountDao.getAccountsByUserSync(userId)
+        val accounts = accountDao.getAllAccountsIncludingArchivedSync(userId)
         val accountCurrencyMap = accounts.associate { it.id to it.currency }
 
         val tz = TimeZone.getDefault()

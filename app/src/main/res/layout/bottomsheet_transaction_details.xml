@@ -205,7 +205,7 @@
                         android:layout_width="14dp"
                         android:layout_height="14dp"
                         android:src="@drawable/ic_sms"
-                        android:tint="?attr/colorPrimary"
+                        app:tint="?attr/colorPrimary"
                         android:layout_marginEnd="4dp" />
 
                     <TextView

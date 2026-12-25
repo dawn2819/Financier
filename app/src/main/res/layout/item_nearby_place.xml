@@ -67,6 +67,6 @@
             android:layout_marginStart="8dp"
             android:contentDescription="@string/nearby_places_directions"
             android:src="@drawable/ic_chevron_right"
-            android:tint="@color/on_surface_variant" />
+            app:tint="@color/on_surface_variant" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

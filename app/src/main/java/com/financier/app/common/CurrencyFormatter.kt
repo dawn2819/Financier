@@ -34,10 +34,15 @@ object CurrencyFormatter {
 
     fun formatShort(amount: Double, currency: String): String {
         val safeAmount = if (amount.isNaN() || !amount.isFinite()) 0.0 else amount
+        val absAmount = kotlin.math.abs(safeAmount)
+        val sign = if (safeAmount < 0) "-" else ""
+        val isUsd = currency.equals("USD", ignoreCase = true)
+        val billionUnit = if (isUsd) "B" else "T"
+        val millionUnit = if (isUsd) "M" else "Tr"
         return when {
-            safeAmount >= 1_000_000_000 -> "${String.format(Locale.US, "%.1f", safeAmount / 1_000_000_000)}T ${getCurrencySymbol(currency)}"
-            safeAmount >= 1_000_000 -> "${String.format(Locale.US, "%.1f", safeAmount / 1_000_000)}Tr ${getCurrencySymbol(currency)}"
-            safeAmount >= 1_000 -> "${String.format(Locale.US, "%.1f", safeAmount / 1_000)}K ${getCurrencySymbol(currency)}"
+            absAmount >= 1_000_000_000 -> "$sign${String.format(Locale.US, "%.1f", absAmount / 1_000_000_000)}$billionUnit ${getCurrencySymbol(currency)}"
+            absAmount >= 1_000_000 -> "$sign${String.format(Locale.US, "%.1f", absAmount / 1_000_000)}$millionUnit ${getCurrencySymbol(currency)}"
+            absAmount >= 1_000 -> "$sign${String.format(Locale.US, "%.1f", absAmount / 1_000)}K ${getCurrencySymbol(currency)}"
             else -> format(safeAmount, currency)
         }
     }

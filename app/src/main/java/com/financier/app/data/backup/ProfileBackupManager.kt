@@ -504,7 +504,7 @@ object ProfileBackupManager {
                 ?: throw BackupException("User profile not found.")
             val settings = db.settingsDao().getSettingsByUser(userId)
             val categories = db.categoryDao().getCategoriesForUserSync(userId)
-            val accounts = db.financialAccountDao().getAccountsByUserSync(userId)
+            val accounts = db.financialAccountDao().getAllAccountsIncludingArchivedSync(userId)
             val transactions = db.transactionDao().getAllTransactionsSync(userId)
             val budgets = db.budgetDao().getAllBudgetsForUserSync(userId)
             val alerts = db.budgetAlertDao().getAllAlertsForUserSync(userId)

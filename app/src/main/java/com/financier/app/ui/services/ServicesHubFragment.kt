@@ -17,6 +17,7 @@ import androidx.navigation.fragment.findNavController
 import com.financier.app.R
 import com.financier.app.common.AppAudio
 import com.financier.app.common.CurrencyFormatter
+import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
 import com.financier.app.data.local.entity.FinancialAccountEntity
@@ -215,20 +216,21 @@ class ServicesHubFragment : Fragment() {
                     "[${inv.billCode}] ${inv.title}\n• $formatted · Khách: @${inv.targetUsername}\n• Trạng thái: $statusIcon"
                 }.toTypedArray()
 
-                AlertDialog.Builder(ctx)
-                    .setTitle("📋 Danh sách Hóa đơn Doanh nghiệp (Demo)")
-                    .setItems(items) { _, which ->
-                        val selected = invoices[which]
-                        val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        val clip = ClipData.newPlainText("BillCode", selected.billCode)
-                        clipboard?.setPrimaryClip(clip)
-                        Toast.makeText(ctx, "Đã sao chép mã: ${selected.billCode}", Toast.LENGTH_SHORT).show()
-                    }
-                    .setPositiveButton("Tạo mới") { _, _ ->
-                        CreateInvoiceBottomSheet.newInstance().show(childFragmentManager, CreateInvoiceBottomSheet.TAG)
-                    }
-                    .setNegativeButton("Đóng", null)
-                    .show()
+                ScreenSecurityHelper.showSecure(
+                    AlertDialog.Builder(ctx)
+                        .setTitle("📋 Danh sách Hóa đơn Doanh nghiệp (Demo)")
+                        .setItems(items) { _, which ->
+                            val selected = invoices[which]
+                            val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val clip = ClipData.newPlainText("BillCode", selected.billCode)
+                            clipboard?.setPrimaryClip(clip)
+                            Toast.makeText(ctx, "Đã sao chép mã: ${selected.billCode}", Toast.LENGTH_SHORT).show()
+                        }
+                        .setPositiveButton("Tạo mới") { _, _ ->
+                            CreateInvoiceBottomSheet.newInstance().show(childFragmentManager, CreateInvoiceBottomSheet.TAG)
+                        }
+                        .setNegativeButton("Đóng", null)
+                )
             }
         }
     }

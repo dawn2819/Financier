@@ -133,7 +133,7 @@ class AiChatViewModel(private val context: Context, private val userId: Long) : 
             val settings = db.settingsDao().getSettingsByUser(userId)
             val currency = settings?.currency ?: "VND"
             val scale = MoneyValidator.scaleForCurrency(currency)
-            val accounts = db.financialAccountDao().getAccountsByUserSync(userId)
+            val accounts = db.financialAccountDao().getAllAccountsIncludingArchivedSync(userId)
             val accountCurrencies = accounts.associate { it.id to it.currency }
 
             CategoryCatalog.ensureDefaultsForUser(db.categoryDao(), userId, appContext)

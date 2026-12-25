@@ -476,6 +476,20 @@ object AuthVault {
         }
     }
 
+    fun hasCryptoNetworkConsent(context: Context, userId: Long): Boolean {
+        if (userId <= 0L) return false
+        return try {
+            prefs(context).getBoolean("crypto_net_consent_$userId", false)
+        } catch (_: SecureStorageException) {
+            false
+        }
+    }
+
+    fun setCryptoNetworkConsent(context: Context, userId: Long, accepted: Boolean) {
+        if (userId <= 0L) return
+        prefs(context).edit().putBoolean("crypto_net_consent_$userId", accepted).commit()
+    }
+
     private object KeystorePinEnvelopeProtector : PinEnvelopeProtector {
         override fun wrap(userId: Long, plainVerifier: String): String {
             return try {

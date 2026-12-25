@@ -882,13 +882,14 @@ object LedgerRepository {
         val parsed = BankSmsParser.parse(sender, rawBody) ?: return SmsImportResult.InvalidOrUnsupported
 
         val normalizedBody = rawBody.replace("\r\n", "\n").trim()
+        val bodyFingerprint = "sha256:${SecurityUtils.sha256Hex("sms_body_v1|$normalizedBody")}"
         val dedupKey = SecurityUtils.sha256Hex("${userId}|${sender.trim().uppercase()}|$normalizedBody|$timestampMs")
 
         val result = try {
             db.withTransaction {
                 val recentCount = db.bankSmsLogDao().countRecentDuplicate(
                     userId = userId,
-                    smsBody = normalizedBody,
+                    smsBody = bodyFingerprint,
                     minTs = timestampMs - SMS_DEDUP_WINDOW_MS,
                     maxTs = timestampMs + SMS_DEDUP_WINDOW_MS
                 )
@@ -929,7 +930,7 @@ object LedgerRepository {
                 val insertedLogId = db.bankSmsLogDao().insertLog(
                     BankSmsLogEntity(
                         userId = userId,
-                        smsBody = normalizedBody,
+                        smsBody = bodyFingerprint,
                         sender = sender.trim(),
                         timestamp = timestampMs,
                         transactionId = txId,

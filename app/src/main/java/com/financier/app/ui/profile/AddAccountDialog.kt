@@ -9,6 +9,7 @@ import android.widget.ArrayAdapter
 import androidx.core.widget.doAfterTextChanged
 import com.financier.app.common.CardAccountSanitizer
 import com.financier.app.common.ScreenSecurityHelper
+import com.financier.app.data.bank.BankSmsParser
 import com.financier.app.databinding.DialogAddAccountBinding
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -30,7 +31,7 @@ class AddAccountDialog(
     private val typeKeys = listOf("CASH", "BANK", "CREDIT_CARD", "E_WALLET")
     private val typeNames = listOf("💵 Tiền mặt", "🏦 Ngân hàng", "💳 Thẻ tín dụng", "📱 Ví điện tử")
     private val currencies = listOf("VND", "USD")
-    private val bankNames = listOf("Vietcombank", "Techcombank", "BIDV", "Vietinbank", "Agribank", "MB Bank")
+    private val bankNames = BankSmsParser.SUPPORTED_BANKS
     private val walletNames = listOf("MoMo", "ZaloPay", "ShopeePay", "Viettel Money")
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
@@ -52,8 +53,11 @@ class AddAccountDialog(
         val currencyAdapter1 = ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, currencies)
         val currencyAdapter2 = ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, currencies)
         val currencyAdapter3 = ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, currencies)
+        val currencyAdapterBank = ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, currencies)
         binding.dropdownCashCurrency.setAdapter(currencyAdapter1)
         binding.dropdownCashCurrency.setText("VND", false)
+        binding.dropdownBankCurrency.setAdapter(currencyAdapterBank)
+        binding.dropdownBankCurrency.setText("VND", false)
         binding.dropdownCardCurrency.setAdapter(currencyAdapter2)
         binding.dropdownCardCurrency.setText("VND", false)
         binding.dropdownWalletCurrency.setAdapter(currencyAdapter3)
@@ -78,6 +82,7 @@ class AddAccountDialog(
 
         binding.etCardName.doAfterTextChanged { binding.tilCardName.error = null }
         binding.etCardLast4.doAfterTextChanged { binding.tilCardLast4.error = null }
+        binding.etBankLast4.doAfterTextChanged { binding.tilBankLast4.error = null }
 
         binding.btnSaveAccount.setOnClickListener {
             val selectedTypeString = binding.dropdownType.text.toString()
@@ -101,33 +106,40 @@ class AddAccountDialog(
                 }
                 "BANK" -> {
                     val selectedBank = binding.dropdownBankSelect.text.toString()
+                    val bankCurrency = binding.dropdownBankCurrency.text.toString().ifBlank { "VND" }
+                    val bankLast4 = binding.etBankLast4.text?.toString()?.trim().orEmpty()
+                    if (!CardAccountSanitizer.isValidOptionalLast4(bankLast4)) {
+                        binding.tilBankLast4.error = "Chỉ nhập tối đa 4 số cuối (để trống nếu không dùng)"
+                        return@setOnClickListener
+                    }
+                    val last4Clean = bankLast4.ifEmpty { null }
                     val shouldLink = binding.cbLinkBank.isChecked
                     if (shouldLink) {
-                        MaterialAlertDialogBuilder(requireContext())
-                            .setTitle("Liên kết tài khoản ngân hàng")
-                            .setMessage("Bạn có đồng ý cho phép ứng dụng liên kết và đồng bộ giao dịch từ tài khoản ngân hàng $selectedBank không? (Chỉ demo, cam kết bảo mật)")
-                            .setPositiveButton("Đồng ý") { _, _ ->
-                                onSave("$selectedBank Bank", key, "VND", null, true, null)
-                                dismiss()
-                            }
-                            .setNegativeButton("Hủy") { _, _ ->
-                                // Don't dismiss or save, let user re-decide
-                            }
-                            .show()
+                        ScreenSecurityHelper.showSecure(
+                            MaterialAlertDialogBuilder(requireContext())
+                                .setTitle("Liên kết tài khoản ngân hàng")
+                                .setMessage("Bạn có đồng ý cho phép ứng dụng liên kết và đồng bộ giao dịch từ tài khoản ngân hàng $selectedBank không? (Chỉ demo, cam kết bảo mật)")
+                                .setPositiveButton("Đồng ý") { _, _ ->
+                                    onSave("$selectedBank Bank", key, bankCurrency, last4Clean, true, null)
+                                    dismiss()
+                                }
+                                .setNegativeButton("Hủy", null)
+                        )
                     } else {
                         // Ask to link since it is bank account
-                        MaterialAlertDialogBuilder(requireContext())
-                            .setTitle("Hỏi liên kết ngân hàng")
-                            .setMessage("Tài khoản ngân hàng $selectedBank sẽ được thêm. Bạn có muốn liên kết tài khoản để đồng bộ tự động không?")
-                            .setPositiveButton("Có, liên kết") { _, _ ->
-                                onSave("$selectedBank Bank", key, "VND", null, true, null)
-                                dismiss()
-                            }
-                            .setNegativeButton("Không, chỉ thêm thường") { _, _ ->
-                                onSave("$selectedBank Bank", key, "VND", null, false, null)
-                                dismiss()
-                            }
-                            .show()
+                        ScreenSecurityHelper.showSecure(
+                            MaterialAlertDialogBuilder(requireContext())
+                                .setTitle("Hỏi liên kết ngân hàng")
+                                .setMessage("Tài khoản ngân hàng $selectedBank sẽ được thêm. Bạn có muốn liên kết tài khoản để đồng bộ tự động không?")
+                                .setPositiveButton("Có, liên kết") { _, _ ->
+                                    onSave("$selectedBank Bank", key, bankCurrency, last4Clean, true, null)
+                                    dismiss()
+                                }
+                                .setNegativeButton("Không, chỉ thêm thường") { _, _ ->
+                                    onSave("$selectedBank Bank", key, bankCurrency, last4Clean, false, null)
+                                    dismiss()
+                                }
+                        )
                     }
                 }
                 "CREDIT_CARD" -> {

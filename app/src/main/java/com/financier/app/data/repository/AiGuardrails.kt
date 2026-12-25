@@ -20,7 +20,7 @@ object AiGuardrails {
     private val controlCharsRegex = Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]")
     private val geminiKeyPattern = Regex("AIzaSy[A-Za-z0-9_-]{8,}")
     private val bearerTokenPattern = Regex("Bearer\\s+[A-Za-z0-9._-]{12,}", RegexOption.IGNORE_CASE)
-    private val pbkdf2Pattern = Regex("pbkdf2\\$[A-Za-z0-9+/=$]+", RegexOption.IGNORE_CASE)
+    private val pbkdf2Pattern = Regex("pbkdf2(?:_[a-z0-9]+)?\\$[A-Za-z0-9+/=$.]+", RegexOption.IGNORE_CASE)
     private val longDigitSequencePattern = Regex("(?<!\\d)\\d{13,19}(?!\\d)")
 
     private val injectionPatterns = listOf(

@@ -160,15 +160,16 @@ class AddTransactionBottomSheet : BottomSheetDialogFragment() {
                 "${acc.name} (${acc.currency} · ${CurrencyFormatter.formatShort(bal.toDouble(), acc.currency)})"
             }.toTypedArray()
             val selectedIndex = availableAccounts.indexOfFirst { it.first.id == selectedAccountId }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.source_account_label)
-                .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
-                    selectedAccountId = availableAccounts[which].first.id
-                    updateAccountDisplay()
-                    dialog.dismiss()
-                }
-                .setNegativeButton(R.string.cancel, null)
-                .show()
+            ScreenSecurityHelper.showSecure(
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.source_account_label)
+                    .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
+                        selectedAccountId = availableAccounts[which].first.id
+                        updateAccountDisplay()
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton(R.string.cancel, null)
+            )
         }
         applySpringTouchListener(binding.btnSelectAccount)
     }

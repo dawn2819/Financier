@@ -22,6 +22,12 @@ interface FinancialAccountDao {
     @Query("SELECT * FROM financial_accounts WHERE user_id = :userId AND is_active = 1 ORDER BY created_at ASC")
     suspend fun getAccountsByUserSync(userId: Long): List<FinancialAccountEntity>
 
+    @Query("SELECT * FROM financial_accounts WHERE user_id = :userId ORDER BY created_at ASC")
+    suspend fun getAllAccountsIncludingArchivedSync(userId: Long): List<FinancialAccountEntity>
+
+    @Query("UPDATE financial_accounts SET is_active = 0, is_linked = 0 WHERE id = :accountId AND user_id = :userId")
+    suspend fun archiveAccountByIdForUser(accountId: Long, userId: Long): Int
+
     @Query("SELECT * FROM financial_accounts WHERE id = :accountId LIMIT 1")
     suspend fun getAccountById(accountId: Long): FinancialAccountEntity?
 

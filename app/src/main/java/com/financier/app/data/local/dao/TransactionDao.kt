@@ -25,6 +25,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE user_id = :userId AND account_id = :accountId ORDER BY date_ms DESC")
     suspend fun getTransactionsForAccountSync(userId: Long, accountId: Long): List<TransactionEntity>
 
+    @Query("SELECT COUNT(*) FROM transactions WHERE user_id = :userId AND account_id = :accountId")
+    suspend fun countTransactionsForAccount(userId: Long, accountId: Long): Int
+
     // Lấy tất cả giao dịch của user, sắp xếp theo ngày mới nhất
     @Query("SELECT * FROM transactions WHERE user_id = :userId ORDER BY date_ms DESC")
     fun getAllTransactions(userId: Long): LiveData<List<TransactionEntity>>

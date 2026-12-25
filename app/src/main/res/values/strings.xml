@@ -516,4 +516,18 @@
     <string name="device_env_dialog_body">Developer Options: %1$s\nLocal Root Indicators: %2$s\n\nAdvisory Note: Local heuristics may produce false positives or show Unknown on customized ROMs. Enabling Developer Options alone does not block app usage, and you can continue managing your encrypted ledger normally.</string>
     <string name="device_env_root_toast">Advisory: Local root indicators detected. Financier remains usable, but be careful with other apps that have elevated access.</string>
     <string name="notifications_permission_denied_notice">Notification permission denied. In-app budget alerts and progress indicators still remain visible inside Financier.</string>
+    <string name="no_account_prompt">Don\'t have an account? </string>
+    <string name="username_invalid_format">Username must be 3–32 characters (a-z, 0-9, ., _, -) and not a reserved word.</string>
+    <string name="db_reset_recovery_confirm_title">Reset Unreadable Local Vault?</string>
+    <string name="db_reset_recovery_confirm_msg">Your backup has been verified. Because the old local database key cannot be unlocked, proceeding will wipe the corrupted local vault and initialize a fresh encrypted vault with your backup data.</string>
+    <string name="db_reset_recovery_confirm_action">Wipe &amp; Restore</string>
+    <string name="account_archived_notice">Account has historical transactions/P2P, so it was archived instead of wiping ledger history.</string>
+    <string name="account_deleted_notice">Unused account removed.</string>
+    <string name="account_delete_message_safe">Archive \"%1$s\" if it has transactions (preserving ledger history), or remove it if unused?</string>
+    <string name="account_manage_sms_title">Bank &amp; Card Settings</string>
+    <string name="account_sms_linked_checkbox">Enable Bank SMS auto-import</string>
+    <string name="account_last4_hint">Optional last 4 digits</string>
+    <string name="crypto_network_consent_title">External Read-Only Network Lookup</string>
+    <string name="crypto_network_consent_msg">Crypto Tracker sends read-only queries to CoinGecko and BNB Chain public RPC to fetch prices and balances of the public wallet address you enter. No private keys are stored or transmitted. Continue?</string>
+    <string name="crypto_network_consent_accept">Allow Lookup</string>
 </resources>

@@ -76,7 +76,7 @@ object BudgetAlertManager {
         val settings = db.settingsDao().getSettingsByUser(userId)
         val targetCurrency = settings?.currency ?: "VND"
         val scale = MoneyValidator.scaleForCurrency(targetCurrency)
-        val accounts = db.financialAccountDao().getAccountsByUserSync(userId)
+        val accounts = db.financialAccountDao().getAllAccountsIncludingArchivedSync(userId)
         val accountCurrencyMap = accounts.associate { it.id to it.currency }
 
         val pendingToNotify = mutableListOf<PendingBudgetAlert>()

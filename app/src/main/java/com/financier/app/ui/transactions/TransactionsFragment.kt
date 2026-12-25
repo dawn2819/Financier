@@ -12,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.financier.app.R
 import com.financier.app.common.CurrencyFormatter
+import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.data.local.entity.CategoryEntity
 import com.financier.app.data.local.entity.FinancialAccountEntity
@@ -77,32 +78,33 @@ class TransactionsFragment : Fragment() {
                     }
                     val titleRes = if (isP2p) R.string.reverse_p2p_title else R.string.delete_transaction_title
                     val msgRes = if (isP2p) R.string.reverse_p2p_message else R.string.delete_transaction_message
-                    MaterialAlertDialogBuilder(requireContext())
-                        .setTitle(titleRes)
-                        .setMessage(msgRes)
-                        .setPositiveButton(R.string.delete) { _, _ ->
-                            viewModel.deleteOrReverseTransaction(tx) { outcome ->
-                                if (!isAdded) return@deleteOrReverseTransaction
-                                when (outcome) {
-                                    LedgerRepository.DeleteTxOutcome.Deleted -> {
-                                        FinanceWidgetProvider.updateAll(requireContext())
-                                    }
-                                    is LedgerRepository.DeleteTxOutcome.ReversedP2p -> {
-                                        FinanceWidgetProvider.updateAll(requireContext())
-                                        Toast.makeText(
-                                            requireContext(),
-                                            getString(R.string.reverse_p2p_success, outcome.reversalTxCode),
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    }
-                                    LedgerRepository.DeleteTxOutcome.NotAllowedOrAlreadyReversed -> {
-                                        Toast.makeText(requireContext(), R.string.reverse_p2p_denied, Toast.LENGTH_SHORT).show()
+                    ScreenSecurityHelper.showSecure(
+                        MaterialAlertDialogBuilder(requireContext())
+                            .setTitle(titleRes)
+                            .setMessage(msgRes)
+                            .setPositiveButton(R.string.delete) { _, _ ->
+                                viewModel.deleteOrReverseTransaction(tx) { outcome ->
+                                    if (!isAdded) return@deleteOrReverseTransaction
+                                    when (outcome) {
+                                        LedgerRepository.DeleteTxOutcome.Deleted -> {
+                                            FinanceWidgetProvider.updateAll(requireContext())
+                                        }
+                                        is LedgerRepository.DeleteTxOutcome.ReversedP2p -> {
+                                            FinanceWidgetProvider.updateAll(requireContext())
+                                            Toast.makeText(
+                                                requireContext(),
+                                                getString(R.string.reverse_p2p_success, outcome.reversalTxCode),
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                        LedgerRepository.DeleteTxOutcome.NotAllowedOrAlreadyReversed -> {
+                                            Toast.makeText(requireContext(), R.string.reverse_p2p_denied, Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                 }
                             }
-                        }
-                        .setNegativeButton(R.string.cancel, null)
-                        .show()
+                            .setNegativeButton(R.string.cancel, null)
+                    )
                 }
             }
         ).apply { actionsEnabled = true }

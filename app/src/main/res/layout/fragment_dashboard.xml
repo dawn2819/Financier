@@ -82,7 +82,7 @@
                     android:layout_height="48dp"
                     android:background="@drawable/bg_circle_transparent"
                     android:src="@android:drawable/ic_popup_sync"
-                    android:tint="@color/on_surface_variant"
+                    app:tint="@color/on_surface_variant"
                     android:padding="8dp"
                     android:contentDescription="@string/refresh_finances"/>
             </LinearLayout>
@@ -219,7 +219,7 @@
                                     android:layout_height="18dp"
                                     android:layout_gravity="center"
                                     android:src="@drawable/ic_arrow_up"
-                                    android:tint="@color/primary"/>
+                                    app:tint="@color/primary"/>
                             </com.google.android.material.card.MaterialCardView>
 
                             <LinearLayout
@@ -270,7 +270,7 @@
                                     android:layout_height="18dp"
                                     android:layout_gravity="center"
                                     android:src="@drawable/ic_arrow_down"
-                                    android:tint="@color/error"/>
+                                    app:tint="@color/error"/>
                             </com.google.android.material.card.MaterialCardView>
 
                             <LinearLayout
@@ -342,7 +342,7 @@
                                 android:layout_height="22dp"
                                 android:layout_gravity="center"
                                 android:src="@android:drawable/ic_menu_today"
-                                android:tint="@color/secondary"/>
+                                app:tint="@color/secondary"/>
                         </com.google.android.material.card.MaterialCardView>
                         <LinearLayout
                             android:layout_width="wrap_content"

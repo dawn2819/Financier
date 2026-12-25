@@ -9,6 +9,8 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.financier.app.common.AuthVault
+import com.financier.app.common.Constants
+import com.financier.app.common.CurrencyFormatter
 import com.financier.app.common.MoneyValidator
 import com.financier.app.common.SecurityUtils
 import com.financier.app.common.SessionManager
@@ -621,6 +623,15 @@ class P2SecurityTest {
         assertEquals(19.99, usdPrefix!!.amount, 0.0001)
         assertEquals("USD", usdPrefix.type.let { usdPrefix.currency })
 
+        // Sacombank & leap day 29/02/2024 preserved cleanly without 1970 rollover
+        val stbLeap = BankSmsParser.parse("Sacombank", "TK *8888 -100,000 VND ngay 29/02/2024 ND: Ca phe")
+        assertNotNull(stbLeap)
+        assertEquals("Sacombank", stbLeap!!.bankName)
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = stbLeap.dateMs }
+        assertEquals(2024, cal.get(java.util.Calendar.YEAR))
+        assertEquals(java.util.Calendar.FEBRUARY, cal.get(java.util.Calendar.MONTH))
+        assertEquals(29, cal.get(java.util.Calendar.DAY_OF_MONTH))
+
         // Fractional VND rejected; malformed separators rejected; non-bank / no currency rejected
         assertNull(BankSmsParser.parse("VCB", "GD +150,000.50 VND"))
         assertNull(BankSmsParser.parse("VCB", "GD +1,23.45 VND"))
@@ -661,6 +672,11 @@ class P2SecurityTest {
             val ok = LedgerRepository.importBankSms(db, uid, "VCB", clearSms, 1_760_000_000_000L)
             assertTrue(ok is LedgerRepository.SmsImportResult.Imported)
             assertEquals("2222", (ok as LedgerRepository.SmsImportResult.Imported).account.cardLast4)
+
+            val savedLogs = db.bankSmsLogDao().getLogsByUserSync(uid)
+            assertEquals(1, savedLogs.size)
+            assertTrue("SMS log must store fingerprint rather than raw SMS text", savedLogs.single().smsBody.startsWith("sha256:"))
+            assertFalse(savedLogs.single().smsBody.contains("150,000"))
 
             val dupInbox = LedgerRepository.importBankSms(db, uid, "VCB", clearSms, 1_760_000_015_000L)
             assertTrue(dupInbox is LedgerRepository.SmsImportResult.Duplicate)
@@ -715,5 +731,75 @@ class P2SecurityTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun appDatabase_resetCorruptedStorageForRecovery_wipesBrokenKeyAndAllowsFreshDb() {
+        val dbName = "financier_db"
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+        dbFile.writeText("corrupt-db-bytes")
+        File("${dbFile.path}-wal").writeText("corrupt-wal")
+        File(context.noBackupFilesDir, "db_rekey_state_v1.json").writeText("{\"state\":\"IN_PROGRESS\"}")
+
+        val oldKey = DatabaseKeyManager.generateRandomPassphraseBytes()
+        DatabaseKeyManager.saveWrappedKey(context, oldKey)
+        assertTrue(DatabaseKeyManager.hasEnvelope(context))
+
+        // Simulate broken Keystore (failUnwrap + null AuthVault provider)
+        failUnwrap = true
+        AuthVault.setTestProviders(null, null)
+        var failClosed = false
+        try {
+            DatabaseRekeyCoordinator.resolvePassphraseAndMigrateIfNeeded(
+                context = context,
+                dbName = dbName,
+                targetVersion = 10,
+                legacyPassphrase = "legacy".toByteArray(),
+                schemaUpgradeAction = {}
+            )
+        } catch (_: DatabaseKeyException) {
+            failClosed = true
+        }
+        assertTrue("Corrupted key envelope must fail closed before explicit reset", failClosed)
+
+        // Reset wipes corrupt DB + envelope + rekey state safely even when AuthVault fails
+        AppDatabase.resetCorruptedStorageForRecovery(context)
+        assertFalse(dbFile.exists())
+        assertFalse(File("${dbFile.path}-wal").exists())
+        assertFalse(DatabaseKeyManager.hasEnvelope(context))
+        assertFalse(File(context.noBackupFilesDir, "db_rekey_state_v1.json").exists())
+
+        // Once Keystore is healthy again, fresh key minting works cleanly
+        failUnwrap = false
+        val backend = TestSqliteRekeyBackend()
+        DatabaseRekeyCoordinator.setTestBackend(backend)
+        val freshKey = DatabaseRekeyCoordinator.resolvePassphraseAndMigrateIfNeeded(
+            context = context,
+            dbName = dbName,
+            targetVersion = 10,
+            legacyPassphrase = "legacy".toByteArray(),
+            schemaUpgradeAction = {}
+        )
+        assertEquals(64, freshKey.size)
+        assertFalse(freshKey.contentEquals(oldKey))
+        assertTrue(DatabaseKeyManager.hasEnvelope(context))
+    }
+
+    @Test
+    fun constantsAndCurrencyFormatter_enforceUsernameRulesAndUsdShortUnits() {
+        assertTrue(Constants.isValidUsername("alice.99"))
+        assertTrue(Constants.isValidUsername("  bob_dev-1 "))
+        assertFalse(Constants.isValidUsername("ab"))
+        assertFalse(Constants.isValidUsername("all"))
+        assertFalse(Constants.isValidUsername("system"))
+        assertFalse(Constants.isValidUsername("admin"))
+        assertFalse(Constants.isValidUsername("bad user!"))
+
+        assertEquals("1.5B $", CurrencyFormatter.formatShort(1_500_000_000.0, "USD"))
+        assertEquals("-2.3M $", CurrencyFormatter.formatShort(-2_300_000.0, "USD"))
+        assertEquals("1.5T ₫", CurrencyFormatter.formatShort(1_500_000_000.0, "VND"))
+        assertEquals("2.3Tr ₫", CurrencyFormatter.formatShort(2_300_000.0, "VND"))
+        assertEquals("-500.0K ₫", CurrencyFormatter.formatShort(-500_000.0, "VND"))
     }
 }

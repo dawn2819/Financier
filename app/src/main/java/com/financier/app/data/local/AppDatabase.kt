@@ -465,6 +465,45 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Explicit recovery reset invoked ONLY after the user confirms replacing an unrecoverable
+         * local Keystore/DB key envelope with an already decrypted and verified .fnbak backup.
+         */
+        fun resetCorruptedStorageForRecovery(context: Context) {
+            val appContext = context.applicationContext
+            synchronized(this) {
+                runCatching { INSTANCE?.close() }
+                INSTANCE = null
+
+                val dbFile = appContext.getDatabasePath(DATABASE_NAME)
+                listOf(
+                    dbFile,
+                    File("${dbFile.path}-wal"),
+                    File("${dbFile.path}-shm"),
+                    File("${dbFile.path}-journal")
+                ).forEach { it.delete() }
+
+                DatabaseKeyManager.envelopeFile(appContext).delete()
+                File(appContext.noBackupFilesDir, "db_key_envelope_v1.json.tmp").delete()
+                File(appContext.noBackupFilesDir, "db_rekey_state_v1.json").delete()
+
+                val tmpRekey = File(appContext.noBackupFilesDir, "financier_db_rekey_tmp.db")
+                listOf(
+                    tmpRekey,
+                    File("${tmpRekey.path}-wal"),
+                    File("${tmpRekey.path}-shm"),
+                    File("${tmpRekey.path}-journal")
+                ).forEach { it.delete() }
+
+                File(appContext.noBackupFilesDir, "pre_rekey_encrypted_backup").deleteRecursively()
+                File(appContext.noBackupFilesDir, MIGRATION_BACKUP_DIR).deleteRecursively()
+                File(appContext.noBackupFilesDir, MIGRATION_BACKUP_TMP_DIR).deleteRecursively()
+                File(appContext.noBackupFilesDir, V6_VERIFIED_MARKER).delete()
+
+                runCatching { com.financier.app.common.SessionManager.clearSession(appContext) }
+            }
+        }
+
         private fun migrateSchemaWithPassphrase(appContext: Context, passphrase: ByteArray) {
             val tempDb = buildRoomInstance(appContext, passphrase.copyOf(), allowCreate = false)
             try {
