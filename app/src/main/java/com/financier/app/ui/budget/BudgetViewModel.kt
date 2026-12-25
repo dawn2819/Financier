@@ -26,6 +26,7 @@ data class BudgetItem(
     val colorHex: String,
     val isArchived: Boolean,
     val spent: Double,
+    val convertedLimit: Double,
     val percentage: Int, // unclipped actual percentage (can exceed 100)
     val progressPercent: Int, // clamped 0..100 for progress bar widget
     val overageAmount: Double,
@@ -122,7 +123,8 @@ class BudgetViewModel(context: Context, private val userId: Long) : ViewModel() 
                     }
                 }
                 val scaledSpentBd = spentBd.setScale(scale, RoundingMode.HALF_UP)
-                val limitBd = BigDecimal.valueOf(budget.limitAmount).setScale(scale, RoundingMode.HALF_UP)
+                val limitBd = MoneyValidator.convertExact(budget.limitAmount, budget.currency, targetCurrency)
+                    .setScale(scale, RoundingMode.HALF_UP)
                 val overageBd = scaledSpentBd.subtract(limitBd).max(BigDecimal.ZERO).setScale(scale, RoundingMode.HALF_UP)
 
                 val alertLevel = when {
@@ -157,6 +159,7 @@ class BudgetViewModel(context: Context, private val userId: Long) : ViewModel() 
                     colorHex = appearance.colorHex,
                     isArchived = appearance.isArchived,
                     spent = scaledSpentBd.toDouble(),
+                    convertedLimit = limitBd.toDouble(),
                     percentage = actualPct,
                     progressPercent = actualPct.coerceIn(0, 100),
                     overageAmount = overageBd.toDouble(),
@@ -164,7 +167,7 @@ class BudgetViewModel(context: Context, private val userId: Long) : ViewModel() 
                 )
             }
 
-            val total = MoneyValidator.sumDecimals(budgets.map { it.limitAmount }, targetCurrency).toDouble()
+            val total = MoneyValidator.sumDecimals(items.map { it.convertedLimit }, targetCurrency).toDouble()
             val spent = MoneyValidator.sumDecimals(items.map { it.spent }, targetCurrency).toDouble()
             val overallPct = if (total > 0.0) ((spent / total) * 100).toInt().coerceAtLeast(0) else 0
 

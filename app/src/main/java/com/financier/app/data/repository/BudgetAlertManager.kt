@@ -96,7 +96,8 @@ object BudgetAlertManager {
             for (budget in budgets) {
                 if (!budget.limitAmount.isFinite() || budget.limitAmount <= 0.0) continue
 
-                val limitBd = BigDecimal.valueOf(budget.limitAmount).setScale(scale, RoundingMode.HALF_UP)
+                val limitBd = MoneyValidator.convertExact(budget.limitAmount, budget.currency, targetCurrency)
+                    .setScale(scale, RoundingMode.HALF_UP)
                 if (limitBd <= BigDecimal.ZERO) continue
 
                 var spentBd = BigDecimal.ZERO

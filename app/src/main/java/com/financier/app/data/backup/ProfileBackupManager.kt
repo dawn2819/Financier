@@ -60,7 +60,7 @@ object ProfileBackupManager {
 
     private const val MAGIC = "FNBK"
     private const val FORMAT_VERSION = 1
-    private const val CURRENT_SCHEMA_VERSION = 9
+    private const val CURRENT_SCHEMA_VERSION = 10
     private const val KDF_ALGORITHM = "PBKDF2WithHmacSHA256"
     const val DEFAULT_KDF_ITERATIONS = 310_000
     const val MIN_KDF_ITERATIONS = 100_000
@@ -417,6 +417,8 @@ object ProfileBackupManager {
                             note = obj.optString("note", ""),
                             dateMs = obj.getLong("dateMs"),
                             isSmsSynced = obj.optBoolean("isSmsSynced", false),
+                            linkType = obj.optString("linkType", "").takeIf { it.isNotEmpty() },
+                            linkId = obj.optString("linkId", "").takeIf { it.isNotEmpty() },
                             version = obj.optInt("version", 1).coerceAtLeast(1),
                             createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                         )
@@ -438,6 +440,10 @@ object ProfileBackupManager {
                             category = obj.getString("category"),
                             categoryId = newCatId,
                             limitAmount = obj.getDouble("limitAmount"),
+                            currency = obj.optString("currency", preview.preferredCurrency)
+                                .uppercase(Locale.US)
+                                .takeIf { it in MoneyValidator.SUPPORTED_CURRENCIES }
+                                ?: preview.preferredCurrency,
                             month = obj.getInt("month"),
                             year = obj.getInt("year"),
                             version = obj.optInt("version", 1).coerceAtLeast(1)
@@ -567,6 +573,8 @@ object ProfileBackupManager {
                             put("note", t.note)
                             put("dateMs", t.dateMs)
                             put("isSmsSynced", t.isSmsSynced)
+                            if (t.linkType != null) put("linkType", t.linkType)
+                            if (t.linkId != null) put("linkId", t.linkId)
                             put("version", t.version)
                             put("createdAt", t.createdAt)
                         })
@@ -579,6 +587,7 @@ object ProfileBackupManager {
                             if (b.categoryId != null) put("sourceCategoryId", b.categoryId)
                             put("category", b.category)
                             put("limitAmount", b.limitAmount)
+                            put("currency", b.currency)
                             put("month", b.month)
                             put("year", b.year)
                             put("version", b.version)
@@ -773,8 +782,12 @@ object ProfileBackupManager {
             if (month !in 1..12 || year !in 2000..2100) {
                 throw BackupException("Invalid budget period in backup.")
             }
+            val budgetCurrency = obj.optString("currency", prefCurrency).uppercase(Locale.US)
+            if (budgetCurrency !in MoneyValidator.SUPPORTED_CURRENCIES) {
+                throw BackupException("Unsupported budget currency in backup.")
+            }
             val limit = obj.getDouble("limitAmount")
-            if (MoneyValidator.validatePositiveAmount(limit, prefCurrency) !is MoneyValidator.ValidationResult.Valid) {
+            if (MoneyValidator.validatePositiveAmount(limit, budgetCurrency) !is MoneyValidator.ValidationResult.Valid) {
                 throw BackupException("Invalid budget limit in backup.")
             }
         }

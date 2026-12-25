@@ -37,6 +37,9 @@ data class BudgetEntity(
     @ColumnInfo(name = "limit_amount")
     val limitAmount: Double,
 
+    @ColumnInfo(name = "currency", defaultValue = "'VND'")
+    val currency: String = "VND",
+
     @ColumnInfo(name = "month")
     val month: Int, // 1-12
 

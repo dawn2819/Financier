@@ -105,8 +105,8 @@ object AiActionManager {
                 }
 
                 AiGuardrails.ACTION_ADJUST_BUDGET -> {
-                    val amountCheck = MoneyValidator.validatePositiveAmount(proposal.amount, prefCurrency)
-                    if (amountCheck !is MoneyValidator.ValidationResult.Valid) return@withTransaction null
+                    val inputCheck = MoneyValidator.validatePositiveAmount(proposal.amount, prefCurrency)
+                    if (inputCheck !is MoneyValidator.ValidationResult.Valid) return@withTransaction null
 
                     val matchedCat = matchCategory(allCategories, "EXPENSE", proposal.category)
                         ?.takeIf { !it.code.equals("transfer", ignoreCase = true) }
@@ -116,6 +116,14 @@ object AiActionManager {
                     val month = proposal.month ?: curMonth
                     val year = proposal.year ?: curYear
                     val existingBudget = db.budgetDao().getBudgetByCategoryOrId(userId, matchedCat.id, matchedCat.code, month, year)
+                    val lockedCurrency = existingBudget?.currency?.let { MoneyValidator.normalizeCurrency(it) } ?: prefCurrency
+                    val targetAmountBd = MoneyValidator.convertExact(
+                        inputCheck.decimal.toDouble(),
+                        prefCurrency,
+                        lockedCurrency
+                    ).setScale(MoneyValidator.scaleForCurrency(lockedCurrency), java.math.RoundingMode.HALF_UP)
+                    val lockedCheck = MoneyValidator.validatePositiveAmount(targetAmountBd.toDouble(), lockedCurrency)
+                    if (lockedCheck !is MoneyValidator.ValidationResult.Valid) return@withTransaction null
 
                     val draft = AiActionDraftEntity(
                         draftId = draftId,
@@ -126,11 +134,11 @@ object AiActionManager {
                         txType = null,
                         accountId = null,
                         accountName = null,
-                        currency = prefCurrency,
+                        currency = lockedCurrency,
                         categoryId = matchedCat.id,
                         categoryCode = matchedCat.code,
                         categoryName = matchedCat.name,
-                        amount = amountCheck.decimal.toDouble(),
+                        amount = lockedCheck.decimal.toDouble(),
                         oldLimitAmount = existingBudget?.limitAmount,
                         note = "",
                         dateMs = nowMs,
@@ -244,7 +252,8 @@ object AiActionManager {
                     val currentVersion = currentBudget?.version ?: 0
                     if (currentBudget?.id != draft.budgetId ||
                         currentVersion != draft.targetVersion ||
-                        currentBudget?.limitAmount != draft.oldLimitAmount
+                        currentBudget?.limitAmount != draft.oldLimitAmount ||
+                        (currentBudget != null && !currentBudget.currency.equals(draft.currency, ignoreCase = true))
                     ) {
                         db.aiActionDao().updatePendingDraftStatus(draftId, expectedUserId, "INVALIDATED")
                         insertAudit(db, expectedUserId, draft.actionType, draftId, currentBudget?.id, nowMs, "VERSION_CONFLICT")
@@ -265,7 +274,8 @@ object AiActionManager {
                         limit = draft.amount,
                         month = month,
                         year = year,
-                        appContext = context.applicationContext
+                        appContext = context.applicationContext,
+                        inputCurrency = draft.currency
                     )
                     val targetId = budgetId ?: throw IllegalStateException("Budget adjustment failed")
                     pendingAlerts = alerts

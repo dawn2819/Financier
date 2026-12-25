@@ -494,4 +494,73 @@ class P3SecurityAndFeatureTest {
         assertTrue(csv.contains("\"'@SUM(1+1)\""))
         assertTrue(csv.contains("\"'\t=2+2\""))
     }
+
+    @Test
+    fun lockedBudgetCurrencyAndLinkedTransactions_enforceCurrencyConversionAndImmutability() = runBlocking {
+        val db = openTestDb("p3_v10_currency_links.db")
+        try {
+            val uid = db.userDao().insertUser(UserEntity(username = "alice", displayName = "Alice", passwordHash = "h"))
+            CategoryCatalog.ensureDefaultsForUser(db.categoryDao(), uid, context)
+            val vndAccId = db.financialAccountDao().insertAccount(
+                FinancialAccountEntity(userId = uid, name = "VND Wallet", currency = "VND", initialBalance = 10_000_000.0)
+            )
+            val settings = AppSettingsEntity(userId = uid, currency = "VND", selectedAccountId = vndAccId)
+            db.settingsDao().insertSettings(settings)
+
+            val foodCat = db.categoryDao().getCategoryByCodeForUser(uid, "EXPENSE", "food")!!
+            val novDateMs = DateFormatter.dayRange(2026, 11, 15).startInclusiveMs + 5_000L
+
+            // Budget created under VND locks currency="VND"
+            LedgerRepository.saveOrUpdateBudget(db, uid, foodCat.code, foodCat.id, 2_500_000.0, 11, 2026)
+            var budget = db.budgetDao().getBudgetsByMonthSync(uid, 11, 2026).single()
+            assertEquals("VND", budget.currency)
+
+            // Switch user display currency to USD -> alerts convert 2,500,000 VND to 100.00 USD (NOT 2,500,000 USD)
+            db.settingsDao().updateSettings(settings.copy(currency = "USD"))
+
+            // Spend 2,000,000 VND = $80.00 USD (80% of $100 USD limit) -> triggers 80% early warning!
+            val hit80 = LedgerRepository.saveManualTransactionWithOutcome(
+                db, uid, vndAccId, 2_000_000.0, "EXPENSE", foodCat.code, "Dinner",
+                novDateMs, categoryId = foodCat.id
+            ) as LedgerRepository.ManualTxOutcome.Saved
+            assertEquals(1, hit80.alerts.size)
+            assertEquals(80, hit80.alerts.single().thresholdPercent)
+            assertEquals(100.0, hit80.alerts.single().limitAmount, 0.01)
+
+            // Updating budget while viewing USD keeps locked budget.currency == "VND" and converts limit cleanly
+            LedgerRepository.saveOrUpdateBudget(db, uid, foodCat.code, foodCat.id, 120.0, 11, 2026)
+            budget = db.budgetDao().getBudgetsByMonthSync(uid, 11, 2026).single()
+            assertEquals("VND", budget.currency)
+            assertEquals(3_000_000.0, budget.limitAmount, 0.01)
+
+            // Bill payment creates linked BILL_PAYMENT tx that cannot be edited or deleted via manual routes
+            val billRes = LedgerRepository.executeBillPayment(
+                db = db,
+                payerUserId = uid,
+                payerUsername = "alice",
+                preferredAccountId = vndAccId,
+                title = "Tiền điện EVN",
+                category = "bills",
+                code = "EVN998877",
+                amount = 200_000.0,
+                invoice = null,
+                timestampMs = novDateMs + 1_000L
+            )
+            assertTrue(billRes is LedgerRepository.BillPayResult.Success)
+            val billTx = db.transactionDao().getAllTransactionsSync(uid)
+                .first { it.linkType == LedgerRepository.LINK_BILL_PAYMENT }
+            assertEquals("EVN998877", billTx.linkId)
+
+            val editRes = LedgerRepository.saveManualTransactionWithOutcome(
+                db, uid, vndAccId, 100_000.0, "EXPENSE", "bills", "Tamper bill",
+                novDateMs + 2_000L, existingTransactionId = billTx.id
+            )
+            assertTrue(editRes is LedgerRepository.ManualTxOutcome.ImmutableLinkedTransaction)
+
+            val deleteRes = LedgerRepository.deleteOrReverseTransaction(db, uid, billTx.id)
+            assertTrue(deleteRes is LedgerRepository.DeleteTxOutcome.NotAllowedOrAlreadyReversed)
+        } finally {
+            db.close()
+        }
+    }
 }

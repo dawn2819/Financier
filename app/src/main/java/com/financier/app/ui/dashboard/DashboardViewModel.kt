@@ -177,7 +177,9 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
             var budgetSpentBd = BigDecimal.ZERO
             var budgetLimitBd = BigDecimal.ZERO
             for (b in db.budgetDao().getBudgetsByMonthSync(userId, month, yearInt)) {
-                budgetLimitBd = budgetLimitBd.add(BigDecimal.valueOf(b.limitAmount))
+                budgetLimitBd = budgetLimitBd.add(
+                    MoneyValidator.convertExact(b.limitAmount, b.currency, targetCurrency)
+                )
                 for (tx in txList) {
                     if (tx.type == "EXPENSE" && com.financier.app.data.repository.TransactionFilter
                             .matchesCategory(tx, b.categoryId, b.category, "EXPENSE")

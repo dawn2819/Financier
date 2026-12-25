@@ -27,6 +27,12 @@ import java.util.UUID
 object LedgerRepository {
 
     private const val SMS_DEDUP_WINDOW_MS = 120_000L
+    const val LINK_P2P_SENT = "P2P_SENT"
+    const val LINK_P2P_RECEIVED = "P2P_RECEIVED"
+    const val LINK_P2P_REVERSAL_SENT = "P2P_REVERSAL_SENT"
+    const val LINK_P2P_REVERSAL_RECEIVED = "P2P_REVERSAL_RECEIVED"
+    const val LINK_BILL_PAYMENT = "BILL_PAYMENT"
+    const val LINK_BILL_RECEIPT = "BILL_RECEIPT"
 
     enum class P2pRejectReason {
         INVALID_REQUEST,
@@ -283,7 +289,10 @@ object LedgerRepository {
             val existing = txDao.getTransactionByIdForUser(existingTransactionId, userId)
                 ?: return ManualTxOutcome.Failed("Transaction not found for user")
 
-            if (db.p2pTransferDao().findByTransactionId(existing.id) != null || existing.isSmsSynced) {
+            if (existing.linkType != null ||
+                db.p2pTransferDao().findByTransactionId(existing.id) != null ||
+                existing.isSmsSynced
+            ) {
                 return ManualTxOutcome.ImmutableLinkedTransaction
             }
             if (expectedVersion != null && existing.version != expectedVersion) {
@@ -379,6 +388,8 @@ object LedgerRepository {
                         categoryId = senderIncomeCat.id,
                         note = "Đảo giao dịch P2P ${p2p.txCode}",
                         dateMs = timestampMs,
+                        linkType = LINK_P2P_REVERSAL_SENT,
+                        linkId = revCode,
                         version = 1
                     )
                 )
@@ -392,12 +403,18 @@ object LedgerRepository {
                         categoryId = recipientExpenseCat.id,
                         note = "Thu hồi giao dịch P2P ${p2p.txCode}",
                         dateMs = timestampMs,
+                        linkType = LINK_P2P_REVERSAL_RECEIVED,
+                        linkId = revCode,
                         version = 1
                     )
                 )
                 db.p2pTransferDao().updateTransferStatus(p2p.id, "REVERSED")
                 postCommitAlerts = BudgetAlertManager.evaluateInTransaction(db, userId, listOf(existing.dateMs, timestampMs))
                 return@withTransaction DeleteTxOutcome.ReversedP2p(revCode)
+            }
+
+            if (existing.linkType != null) {
+                return@withTransaction DeleteTxOutcome.NotAllowedOrAlreadyReversed
             }
 
             val deleted = db.transactionDao().deleteByIdForUser(existing.id, userId)
@@ -424,7 +441,8 @@ object LedgerRepository {
         limit: Double,
         month: Int,
         year: Int,
-        appContext: Context? = null
+        appContext: Context? = null,
+        inputCurrency: String? = null
     ): List<BudgetAlertManager.PendingBudgetAlert> {
         if (userId <= 0L || month !in 1..12) return emptyList()
         val alerts = db.withTransaction {
@@ -436,7 +454,8 @@ object LedgerRepository {
                 limit = limit,
                 month = month,
                 year = year,
-                appContext = appContext
+                appContext = appContext,
+                inputCurrency = inputCurrency
             ).second
         }
         if (appContext != null && alerts.isNotEmpty()) {
@@ -453,21 +472,31 @@ object LedgerRepository {
         limit: Double,
         month: Int,
         year: Int,
-        appContext: Context? = null
+        appContext: Context? = null,
+        inputCurrency: String? = null
     ): Pair<Long?, List<BudgetAlertManager.PendingBudgetAlert>> {
         val targetCurrency = db.settingsDao().getSettingsByUser(userId)?.currency ?: "VND"
-        val valid = MoneyValidator.validatePositiveAmount(limit, targetCurrency)
-        if (valid !is MoneyValidator.ValidationResult.Valid) return null to emptyList()
-        val cleanLimit = valid.decimal.toDouble()
+        val sourceCurrency = MoneyValidator.normalizeCurrency(inputCurrency) ?: targetCurrency
+        val validInput = MoneyValidator.validatePositiveAmount(limit, sourceCurrency)
+        if (validInput !is MoneyValidator.ValidationResult.Valid) return null to emptyList()
 
         val cat = resolveOrEnsureCategoryInTx(db, userId, "EXPENSE", categoryId, categoryCode, appContext)
         val existing = db.budgetDao().getBudgetByCategoryOrId(userId, cat.id, cat.code, month, year)
         val savedBudgetId = if (existing != null) {
+            val lockedCurrency = MoneyValidator.normalizeCurrency(existing.currency) ?: targetCurrency
+            val convertedLimitBd = MoneyValidator.convertExact(
+                validInput.decimal.toDouble(),
+                sourceCurrency,
+                lockedCurrency
+            ).setScale(MoneyValidator.scaleForCurrency(lockedCurrency), java.math.RoundingMode.HALF_UP)
+            val validLocked = MoneyValidator.validatePositiveAmount(convertedLimitBd.toDouble(), lockedCurrency)
+            if (validLocked !is MoneyValidator.ValidationResult.Valid) return null to emptyList()
             db.budgetDao().updateBudget(
                 existing.copy(
                     category = cat.code,
                     categoryId = cat.id,
-                    limitAmount = cleanLimit,
+                    limitAmount = validLocked.decimal.toDouble(),
+                    currency = lockedCurrency,
                     version = existing.version + 1
                 )
             )
@@ -478,7 +507,8 @@ object LedgerRepository {
                     userId = userId,
                     category = cat.code,
                     categoryId = cat.id,
-                    limitAmount = cleanLimit,
+                    limitAmount = validInput.decimal.toDouble(),
+                    currency = sourceCurrency,
                     month = month,
                     year = year,
                     version = 1
@@ -666,6 +696,7 @@ object LedgerRepository {
 
             val senderUser = db.userDao().getUserById(senderUserId)
             val cleanNote = note.trim().ifEmpty { "Chuyển tiền nội bộ" }.take(200)
+            val txCode = "FN${timestampMs % 100_000_000L}"
             val senderTxId = db.transactionDao().insertTransaction(
                 TransactionEntity(
                     userId = senderUserId,
@@ -676,6 +707,8 @@ object LedgerRepository {
                     categoryId = senderCat.id,
                     note = "Chuyển tiền tới @${recipient.username}: $cleanNote",
                     dateMs = timestampMs,
+                    linkType = LINK_P2P_SENT,
+                    linkId = txCode,
                     version = 1
                 )
             )
@@ -689,11 +722,11 @@ object LedgerRepository {
                     categoryId = recipientCat.id,
                     note = "Nhận tiền từ @${senderUser?.username ?: "Financier"}: $cleanNote",
                     dateMs = timestampMs,
+                    linkType = LINK_P2P_RECEIVED,
+                    linkId = txCode,
                     version = 1
                 )
             )
-
-            val txCode = "FN${timestampMs % 100_000_000L}"
             db.p2pTransferDao().insertTransfer(
                 P2pTransferEntity(
                     clientRequestId = trimmedReqId,
@@ -793,6 +826,8 @@ object LedgerRepository {
                         categoryId = expenseCat.id,
                         note = "Thanh toán $title ($code)",
                         dateMs = timestampMs,
+                        linkType = LINK_BILL_PAYMENT,
+                        linkId = code,
                         version = 1
                     )
                 )
@@ -812,6 +847,8 @@ object LedgerRepository {
                                 categoryId = creatorCat.id,
                                 note = "Thu cước hóa đơn $code từ @$payerUsername",
                                 dateMs = timestampMs,
+                                linkType = LINK_BILL_RECEIPT,
+                                linkId = code,
                                 version = 1
                             )
                         )

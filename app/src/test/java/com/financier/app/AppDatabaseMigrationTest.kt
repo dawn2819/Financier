@@ -138,7 +138,8 @@ class AppDatabaseMigrationTest {
                 AppDatabase.createMigration5To6(isDebugBuild = false),
                 AppDatabase.MIGRATION_6_7,
                 AppDatabase.MIGRATION_7_8,
-                AppDatabase.MIGRATION_8_9
+                AppDatabase.MIGRATION_8_9,
+                AppDatabase.MIGRATION_9_10
             )
             .allowMainThreadQueries()
             .build()
@@ -259,7 +260,7 @@ class AppDatabaseMigrationTest {
 
         val roomDb = Room.databaseBuilder(context, AppDatabase::class.java, dbFile.absolutePath)
             .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
-            .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
+            .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10)
             .allowMainThreadQueries()
             .build()
 
@@ -339,7 +340,7 @@ class AppDatabaseMigrationTest {
 
         val upgraded = Room.databaseBuilder(context, AppDatabase::class.java, dbFile.absolutePath)
             .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
-            .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
+            .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10)
             .allowMainThreadQueries()
             .build()
         try {
@@ -366,4 +367,80 @@ class AppDatabaseMigrationTest {
 
     private suspend fun com.financier.app.data.local.dao.BudgetAlertDao.getAlertsForUserSyncOrEmpty(uid: Long) =
         getAllAlertsForUserSync(uid)
+
+    @Test
+    fun migrate9To10_backfillsBudgetCurrencyAndTransactionLinks() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_v9_to_v10_direct.db"
+        val dbFile = context.getDatabasePath(dbName)
+        if (dbFile.exists()) dbFile.delete()
+
+        val now = 1_760_000_000_000L
+        val schema9 = JSONObject(resolveSchemaFile(9).readText()).getJSONObject("database")
+        val identityHash = schema9.getString("identityHash")
+        val entities = schema9.getJSONArray("entities")
+
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbFile.absolutePath)
+                .callback(object : SupportSQLiteOpenHelper.Callback(9) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        for (i in 0 until entities.length()) {
+                            val entity = entities.getJSONObject(i)
+                            val tableName = entity.getString("tableName")
+                            db.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", tableName))
+                            val indices = entity.getJSONArray("indices")
+                            for (j in 0 until indices.length()) {
+                                db.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", tableName))
+                            }
+                        }
+                        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+                        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '$identityHash')")
+                        db.execSQL("INSERT INTO `users` VALUES (1, 'alice', 'Alice', 'h', 'user', '#9A4771', NULL, $now)")
+                        db.execSQL("INSERT INTO `users` VALUES (2, 'bob', 'Bob', 'h', 'user', '#E9789A', NULL, $now)")
+                        db.execSQL("INSERT INTO `app_settings` VALUES (1, 'vi', 'USD', 1, 1, 0, -1)")
+                        db.execSQL("INSERT INTO `financial_accounts` VALUES (10, 1, 'Main', 'CASH', 500.0, 'USD', '#9A4771', 'wallet', 1, NULL, 0, NULL, $now)")
+                        db.execSQL("INSERT INTO `financial_accounts` VALUES (11, 2, 'Main2', 'CASH', 1000000.0, 'VND', '#E9789A', 'wallet', 1, NULL, 0, NULL, $now)")
+                        db.execSQL("INSERT INTO `budgets` VALUES (60, 1, 'food', NULL, 250.0, 11, 2026, 1)")
+                        db.execSQL("INSERT INTO `budgets` VALUES (61, 2, 'food', NULL, 3000000.0, 11, 2026, 1)")
+                        db.execSQL("INSERT INTO `transactions` VALUES (50, 1, 10, 20.0, 'EXPENSE', 'transfer', NULL, 'Chuyển tiền tới @bob: hi', $now, 0, 1, $now)")
+                        db.execSQL("INSERT INTO `transactions` VALUES (51, 2, 11, 500000.0, 'INCOME', 'transfer', NULL, 'Nhận tiền từ @alice: hi', $now, 0, 1, $now)")
+                        db.execSQL("INSERT INTO `transactions` VALUES (52, 2, 11, 100000.0, 'EXPENSE', 'bills', NULL, 'Thanh toán Tiền điện EVN (EVN12345)', $now, 0, 1, $now)")
+                        db.execSQL("INSERT INTO `transactions` VALUES (53, 1, 10, 10.0, 'EXPENSE', 'food', NULL, 'Lunch', $now, 0, 1, $now)")
+                        db.execSQL("INSERT INTO `p2p_transfers` VALUES (70, 'req-1', 1, 2, 10, 11, 'USD', 20.0, 'hi', 'FN123456', 'COMPLETED', 50, 51, $now)")
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
+        helper.writableDatabase.close()
+        helper.close()
+
+        val upgraded = Room.databaseBuilder(context, AppDatabase::class.java, dbFile.absolutePath)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .addMigrations(AppDatabase.MIGRATION_9_10)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val b1 = upgraded.budgetDao().getBudgetByIdForUser(60L, 1L)!!
+            val b2 = upgraded.budgetDao().getBudgetByIdForUser(61L, 2L)!!
+            assertEquals("USD", b1.currency)
+            assertEquals("VND", b2.currency)
+
+            val tx50 = upgraded.transactionDao().getTransactionByIdForUser(50L, 1L)!!
+            val tx51 = upgraded.transactionDao().getTransactionByIdForUser(51L, 2L)!!
+            val tx52 = upgraded.transactionDao().getTransactionByIdForUser(52L, 2L)!!
+            val tx53 = upgraded.transactionDao().getTransactionByIdForUser(53L, 1L)!!
+            assertEquals("P2P_SENT", tx50.linkType)
+            assertEquals("FN123456", tx50.linkId)
+            assertEquals("P2P_RECEIVED", tx51.linkType)
+            assertEquals("FN123456", tx51.linkId)
+            assertEquals("BILL_PAYMENT", tx52.linkType)
+            assertNull(tx53.linkType)
+        } finally {
+            upgraded.close()
+            dbFile.delete()
+        }
+    }
 }

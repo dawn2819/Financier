@@ -32,7 +32,7 @@ import java.io.File
         AiActionDraftEntity::class,
         AiActionAuditEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -62,6 +62,61 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_6_7: Migration = createMigration6To7()
         val MIGRATION_7_8: Migration = createMigration7To8()
         val MIGRATION_8_9: Migration = createMigration8To9()
+        val MIGRATION_9_10: Migration = createMigration9To10()
+
+        fun createMigration9To10(): Migration = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `budgets` ADD COLUMN `currency` TEXT NOT NULL DEFAULT 'VND'")
+                db.execSQL(
+                    """
+                    UPDATE `budgets`
+                    SET `currency` = CASE
+                        WHEN UPPER(COALESCE((SELECT s.`currency` FROM `app_settings` s WHERE s.`user_id` = `budgets`.`user_id` LIMIT 1), 'VND')) = 'USD'
+                        THEN 'USD'
+                        ELSE 'VND'
+                    END
+                    """.trimIndent()
+                )
+
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `link_type` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `link_id` TEXT DEFAULT NULL")
+
+                db.execSQL(
+                    """
+                    UPDATE `transactions`
+                    SET `link_type` = 'P2P_SENT',
+                        `link_id` = (SELECT p.`tx_code` FROM `p2p_transfers` p WHERE p.`sender_tx_id` = `transactions`.`id` LIMIT 1)
+                    WHERE EXISTS (SELECT 1 FROM `p2p_transfers` p WHERE p.`sender_tx_id` = `transactions`.`id`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    UPDATE `transactions`
+                    SET `link_type` = 'P2P_RECEIVED',
+                        `link_id` = (SELECT p.`tx_code` FROM `p2p_transfers` p WHERE p.`recipient_tx_id` = `transactions`.`id` LIMIT 1)
+                    WHERE EXISTS (SELECT 1 FROM `p2p_transfers` p WHERE p.`recipient_tx_id` = `transactions`.`id`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "UPDATE `transactions` SET `link_type` = 'P2P_REVERSAL_SENT' " +
+                        "WHERE `link_type` IS NULL AND `note` LIKE 'Đảo giao dịch P2P %'"
+                )
+                db.execSQL(
+                    "UPDATE `transactions` SET `link_type` = 'P2P_REVERSAL_RECEIVED' " +
+                        "WHERE `link_type` IS NULL AND `note` LIKE 'Thu hồi giao dịch P2P %'"
+                )
+                db.execSQL(
+                    "UPDATE `transactions` SET `link_type` = 'BILL_RECEIPT' " +
+                        "WHERE `link_type` IS NULL AND `note` LIKE 'Thu cước hóa đơn % từ @%'"
+                )
+                db.execSQL(
+                    "UPDATE `transactions` SET `link_type` = 'BILL_PAYMENT' " +
+                        "WHERE `link_type` IS NULL AND `type` = 'EXPENSE' AND `note` LIKE 'Thanh toán % (%)' AND LENGTH(`note`) >= 18"
+                )
+
+                verifyForeignKeys(db)
+            }
+        }
 
         fun createMigration8To9(): Migration = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -398,7 +453,7 @@ abstract class AppDatabase : RoomDatabase() {
                 val activePassphrase = DatabaseRekeyCoordinator.resolvePassphraseAndMigrateIfNeeded(
                     context = appContext,
                     dbName = DATABASE_NAME,
-                    targetVersion = 9,
+                    targetVersion = 10,
                     legacyPassphrase = buildLegacyPassphrase(appContext),
                     schemaUpgradeAction = { pass ->
                         migrateSchemaWithPassphrase(appContext, pass)
@@ -433,7 +488,7 @@ abstract class AppDatabase : RoomDatabase() {
                 DATABASE_NAME
             )
                 .openHelperFactory(preservingFactory)
-                .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)

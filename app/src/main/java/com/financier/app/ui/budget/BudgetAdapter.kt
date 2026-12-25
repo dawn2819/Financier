@@ -64,9 +64,9 @@ class BudgetAdapter(
             binding.ivCategoryIcon.setImageResource(iconRes)
             binding.tvCategoryName.text = displayName
             binding.tvSpentOfLimit.text =
-                "${CurrencyFormatter.formatShort(item.spent, currency)} / ${CurrencyFormatter.formatShort(item.budget.limitAmount, currency)}"
+                "${CurrencyFormatter.formatShort(item.spent, currency)} / ${CurrencyFormatter.formatShort(item.convertedLimit, currency)}"
 
-            val difference = item.budget.limitAmount - item.spent
+            val difference = item.convertedLimit - item.spent
             binding.tvRemainingAmount.text = when {
                 item.overageAmount > 0.0 ->
                     ctx.getString(R.string.budget_over_by_alert, CurrencyFormatter.formatShort(item.overageAmount, currency))

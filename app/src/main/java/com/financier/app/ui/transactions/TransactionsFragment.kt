@@ -58,7 +58,7 @@ class TransactionsFragment : Fragment() {
                 lifecycleScope.launch {
                     val isP2p = viewModel.isP2pTransaction(tx.id)
                     if (!isAdded) return@launch
-                    if (isP2p || tx.isSmsSynced) {
+                    if (isP2p || tx.isSmsSynced || tx.linkType != null) {
                         Toast.makeText(requireContext(), R.string.transaction_immutable_error, Toast.LENGTH_LONG).show()
                         return@launch
                     }
@@ -71,6 +71,10 @@ class TransactionsFragment : Fragment() {
                 lifecycleScope.launch {
                     val isP2p = viewModel.isP2pTransaction(tx.id)
                     if (!isAdded) return@launch
+                    if (!isP2p && tx.linkType != null) {
+                        Toast.makeText(requireContext(), R.string.transaction_immutable_error, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
                     val titleRes = if (isP2p) R.string.reverse_p2p_title else R.string.delete_transaction_title
                     val msgRes = if (isP2p) R.string.reverse_p2p_message else R.string.delete_transaction_message
                     MaterialAlertDialogBuilder(requireContext())

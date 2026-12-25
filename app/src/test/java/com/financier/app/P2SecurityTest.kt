@@ -345,11 +345,11 @@ class P2SecurityTest {
         v5Helper.close()
         backend.assignKeyTag(dbFile, legacyPass)
 
-        // Upgrade straight from v5 -> v6 -> v7 -> v8 -> v9 + separate rekey
+        // Upgrade straight from v5 -> v6 -> v7 -> v8 -> v9 -> v10 + separate rekey
         val newActiveKey = DatabaseRekeyCoordinator.resolvePassphraseAndMigrateIfNeeded(
             context = context,
             dbName = dbName,
-            targetVersion = 9,
+            targetVersion = 10,
             legacyPassphrase = legacyPass,
             schemaUpgradeAction = { pass ->
                 assertArrayEquals(legacyPass, pass)
@@ -359,7 +359,8 @@ class P2SecurityTest {
                         AppDatabase.createMigration5To6(isDebugBuild = false),
                         AppDatabase.MIGRATION_6_7,
                         AppDatabase.MIGRATION_7_8,
-                        AppDatabase.MIGRATION_8_9
+                        AppDatabase.MIGRATION_8_9,
+                        AppDatabase.MIGRATION_9_10
                     )
                     .allowMainThreadQueries()
                     .build()
@@ -376,7 +377,7 @@ class P2SecurityTest {
         assertTrue(DatabaseKeyManager.hasEnvelope(context))
         // Legacy key can no longer open re-keyed DB; wrapped key can
         assertNull(backend.canOpenWithPassphrase(context, dbFile, legacyPass))
-        assertEquals(9, backend.canOpenWithPassphrase(context, dbFile, newActiveKey))
+        assertEquals(10, backend.canOpenWithPassphrase(context, dbFile, newActiveKey))
 
         val fpAfter = backend.computeFingerprint(context, dbFile, newActiveKey)
         assertEquals(BigDecimal("4750000"), fpAfter.accountBalances["2|10|VND"])
@@ -390,7 +391,7 @@ class P2SecurityTest {
             DatabaseRekeyCoordinator.resolvePassphraseAndMigrateIfNeeded(
                 context = context,
                 dbName = dbName,
-                targetVersion = 9,
+                targetVersion = 10,
                 legacyPassphrase = legacyPass,
                 schemaUpgradeAction = {}
             )
@@ -414,15 +415,15 @@ class P2SecurityTest {
         val newKey = DatabaseKeyManager.generateRandomPassphraseBytes()
         DatabaseKeyManager.saveWrappedKey(context, newKey)
 
-        // Create a valid verified v7 temp DB at tmpFile, simulate original dbFile removed mid-swap
+        // Create a valid verified v10 temp DB at tmpFile, simulate original dbFile removed mid-swap
         val helper = FrameworkSQLiteOpenHelperFactory().create(
             SupportSQLiteOpenHelper.Configuration.builder(context)
                 .name(tmpFile.absolutePath)
-                .callback(object : SupportSQLiteOpenHelper.Callback(9) {
+                .callback(object : SupportSQLiteOpenHelper.Callback(10) {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         db.execSQL("CREATE TABLE `users` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `username` TEXT NOT NULL, `display_name` TEXT NOT NULL, `password_hash` TEXT NOT NULL, `role` TEXT NOT NULL, `avatar_color` TEXT NOT NULL, `avatar_path` TEXT, `created_at` INTEGER NOT NULL)")
                         db.execSQL("CREATE TABLE `financial_accounts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `name` TEXT NOT NULL, `account_type` TEXT NOT NULL, `initial_balance` REAL NOT NULL, `currency` TEXT NOT NULL, `color_hex` TEXT NOT NULL, `icon` TEXT NOT NULL, `is_active` INTEGER NOT NULL, `card_last4` TEXT, `is_linked` INTEGER NOT NULL, `wallet_type` TEXT, `created_at` INTEGER NOT NULL)")
-                        db.execSQL("CREATE TABLE `transactions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `account_id` INTEGER NOT NULL, `amount` REAL NOT NULL, `type` TEXT NOT NULL, `category` TEXT NOT NULL, `category_id` INTEGER, `note` TEXT NOT NULL, `date_ms` INTEGER NOT NULL, `is_sms_synced` INTEGER NOT NULL, `version` INTEGER NOT NULL DEFAULT 1, `created_at` INTEGER NOT NULL)")
+                        db.execSQL("CREATE TABLE `transactions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `account_id` INTEGER NOT NULL, `amount` REAL NOT NULL, `type` TEXT NOT NULL, `category` TEXT NOT NULL, `category_id` INTEGER, `note` TEXT NOT NULL, `date_ms` INTEGER NOT NULL, `is_sms_synced` INTEGER NOT NULL, `link_type` TEXT, `link_id` TEXT, `version` INTEGER NOT NULL DEFAULT 1, `created_at` INTEGER NOT NULL)")
                         db.execSQL("CREATE TABLE `budgets` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)")
                         db.execSQL("CREATE TABLE `app_settings` (`user_id` INTEGER PRIMARY KEY NOT NULL)")
                         db.execSQL("CREATE TABLE `bank_sms_logs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)")
@@ -446,7 +447,7 @@ class P2SecurityTest {
         val recoveredKey = DatabaseRekeyCoordinator.resolvePassphraseAndMigrateIfNeeded(
             context = context,
             dbName = dbName,
-            targetVersion = 9,
+            targetVersion = 10,
             legacyPassphrase = "old".toByteArray(),
             schemaUpgradeAction = {}
         )
@@ -454,7 +455,7 @@ class P2SecurityTest {
         assertArrayEquals(newKey, recoveredKey)
         assertTrue(dbFile.exists())
         assertFalse(tmpFile.exists())
-        assertEquals(9, backend.canOpenWithPassphrase(context, dbFile, recoveredKey))
+        assertEquals(10, backend.canOpenWithPassphrase(context, dbFile, recoveredKey))
     }
 
     @Test

@@ -120,9 +120,23 @@ class TransactionAdapter(
                 val pos = bindingAdapterPosition
                 if (!actionsEnabled || pos == RecyclerView.NO_POSITION) return@setOnLongClickListener false
                 val item = getItem(pos)
+                val canEdit = !item.isSmsSynced && item.linkType == null
+                val canDelete = item.linkType == null || item.linkType == com.financier.app.data.repository.LedgerRepository.LINK_P2P_SENT
+                if (!canEdit && !canDelete) {
+                    android.widget.Toast.makeText(
+                        view.context,
+                        R.string.transaction_immutable_error,
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    return@setOnLongClickListener true
+                }
                 android.widget.PopupMenu(view.context, view).apply {
-                    menu.add(0, 1, 0, binding.btnEdit.contentDescription ?: view.context.getString(R.string.edit_transaction))
-                    menu.add(0, 2, 1, binding.btnDelete.contentDescription ?: view.context.getString(R.string.delete))
+                    if (canEdit) {
+                        menu.add(0, 1, 0, binding.btnEdit.contentDescription ?: view.context.getString(R.string.edit_transaction))
+                    }
+                    if (canDelete) {
+                        menu.add(0, 2, 1, binding.btnDelete.contentDescription ?: view.context.getString(R.string.delete))
+                    }
                     setOnMenuItemClickListener {
                         if (it.itemId == 1) onEditClick(item) else onDeleteClick(item)
                         true

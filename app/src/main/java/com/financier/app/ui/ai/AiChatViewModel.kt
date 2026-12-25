@@ -201,7 +201,9 @@ class AiChatViewModel(private val context: Context, private val userId: Long) : 
                 emptyList()
             }
             val unpaidBillsCount = unpaidInvoices.size
-            val unpaidBillsTotal = unpaidInvoices.sumOf { it.amount }
+            val unpaidBillsTotal = unpaidInvoices.fold(BigDecimal.ZERO) { acc, inv ->
+                acc.add(MoneyValidator.convertExact(inv.amount, "VND", currency))
+            }.setScale(scale, RoundingMode.HALF_UP).toDouble()
 
             val budgets = db.budgetDao().getBudgetsByMonthSync(userId, month, year)
             val budgetSnapshots = budgets.map { b ->
@@ -213,7 +215,9 @@ class AiChatViewModel(private val context: Context, private val userId: Long) : 
                     categoriesById = catsById,
                     categoriesByTypeAndCode = catsByKey
                 ).displayName
-                "$catName: limit ${b.limitAmount} $currency (${b.month}/${b.year})"
+                val convertedLimit = MoneyValidator.convertExact(b.limitAmount, b.currency, currency)
+                    .setScale(scale, RoundingMode.HALF_UP).toDouble()
+                "$catName: limit $convertedLimit $currency (locked ${b.limitAmount} ${b.currency}, ${b.month}/${b.year})"
             }
 
             val result = aiRepo.sendMessage(

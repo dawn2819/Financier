@@ -61,6 +61,12 @@ data class TransactionEntity(
     @ColumnInfo(name = "is_sms_synced")
     val isSmsSynced: Boolean = false,
 
+    @ColumnInfo(name = "link_type")
+    val linkType: String? = null,
+
+    @ColumnInfo(name = "link_id")
+    val linkId: String? = null,
+
     @ColumnInfo(name = "version", defaultValue = "1")
     val version: Int = 1,
 
