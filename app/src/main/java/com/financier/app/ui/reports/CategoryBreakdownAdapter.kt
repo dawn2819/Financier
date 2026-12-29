@@ -3,33 +3,38 @@ package com.financier.app.ui.reports
 import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.financier.app.common.CategoryCatalog
 import com.financier.app.common.CurrencyFormatter
 import com.financier.app.databinding.ItemCategoryBreakdownBinding
+import kotlin.math.roundToInt
 
-class CategoryBreakdownAdapter : RecyclerView.Adapter<CategoryBreakdownAdapter.ViewHolder>() {
-
-    private var items: List<CategorySpending> = emptyList()
+class CategoryBreakdownAdapter :
+    ListAdapter<CategorySpending, CategoryBreakdownAdapter.ViewHolder>(DIFF_CALLBACK) {
 
     var currency: String = "VND"
         set(value) {
+            if (field == value) return
             field = value
-            notifyDataSetChanged()
+            if (itemCount > 0) notifyItemRangeChanged(0, itemCount, PAYLOAD_CURRENCY)
         }
-
-    fun submitList(list: List<CategorySpending>) {
-        items = list
-        notifyDataSetChanged()
-    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemCategoryBreakdownBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         return ViewHolder(binding)
     }
 
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(items[position])
-    override fun getItemCount() = items.size
+    override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(getItem(position))
+
+    override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
+        if (payloads.contains(PAYLOAD_CURRENCY)) {
+            holder.bind(getItem(position))
+        } else {
+            super.onBindViewHolder(holder, position, payloads)
+        }
+    }
 
     private val colorCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
@@ -48,11 +53,30 @@ class CategoryBreakdownAdapter : RecyclerView.Adapter<CategoryBreakdownAdapter.V
 
             binding.tvCategoryName.text = name
             binding.tvAmount.text = CurrencyFormatter.formatShort(item.amount, currency)
-            binding.tvPercentage.text = "${String.format("%.1f", item.percentage)}%"
+            binding.tvPercentage.text = "${item.percentage.roundToInt()}%"
+
+            binding.root.setOnClickListener {
+                android.widget.Toast.makeText(
+                    ctx,
+                    "$name · ${CurrencyFormatter.format(item.amount, currency)}",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
 
             try {
                 binding.viewColorDot.background?.mutate()?.setTint(getCachedColor(colorHex))
             } catch (_: Exception) {}
+        }
+    }
+
+    companion object {
+        private const val PAYLOAD_CURRENCY = "payload_currency"
+
+        private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<CategorySpending>() {
+            override fun areItemsTheSame(a: CategorySpending, b: CategorySpending) =
+                a.categoryId == b.categoryId && a.category == b.category
+
+            override fun areContentsTheSame(a: CategorySpending, b: CategorySpending) = a == b
         }
     }
 }

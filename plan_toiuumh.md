@@ -176,3 +176,17 @@ Quy tắc phối hợp:
 - Số lần mở kho mã hóa trên main khi khởi động: **15–20 → 1**.
 - Khởi động lạnh giảm thêm **khoảng 12 %**. Đăng nhập → Dashboard giảm **khoảng 8 %**.
 - Điểm cảm quan "Độ nhạy khi chạm / cuộn" dự kiến tăng **từ 5 lên 8–9/10**.
+
+---
+
+## 9. Kế hoạch gộp mở rộng — Áp dụng đủ 4 Phương pháp Thuyết minh & Quy trình 5 bước (Cập nhật từ commit `9fd4e73`)
+
+Sau khi hoàn tất Ý tưởng 1 (`7b1d92e`) và đợt tối ưu SQL/formatter/media đầu (`62e1557`), kế hoạch tiếp theo gộp **4 phương pháp nghiên cứu trong Tài liệu Thuyết minh** cùng phần còn lại của `report_ytuongtoiuu.md` theo **quy trình 5 bước**:
+1. **Bước 1 (S0 – Baseline & Audit):** Gắn `JankStats` (`ScreenPerfTracker` với `screen` + `interaction`), `Trace` section, `:macrobenchmark`, script USB `./scripts/measure_demo_perf.sh` (`macro` & `live`) và bộ quét tĩnh `./scripts/audit_perf_static.py` (mô phỏng `LayoutOptimizer` + `TAPIR`).
+2. **Bước 2 – Xác định điểm nghẽn thực tế còn lại:**
+   - **PP1 (Layout):** `fragment_services_hub.xml` (117 view, sâu 8, 28 `layout_weight`), `fragment_dashboard.xml` (sâu 9), `fragment_profile.xml` (77 view, 17 `layout_weight`), `item_transaction.xml`.
+   - **PP4 (Overdraw & GPU):** `themes.xml` + `activity_main.xml` + 18 layout gốc đều đặt `@color/background` chồng lớp (3x–4x Overdraw) và card bọc icon thừa.
+   - **PP2 (Asset & TAPIR):** `anime_ambient.wav` (1,4 MB chưa nén OGG), `ProfileFragment` giải mã lại avatar `512px ARGB_8888` từ đĩa mỗi lần mở thay vì cache RAM `LruCache` đúng kích thước + `RGB_565`.
+   - **PP3 (Jank, Main Thread & Startup):** Cờ `hasAnimated*` / `isFirstLoad` đặt ở Fragment bị reset mỗi lần đổi tab; `TransactionAdapter`/`BudgetAdapter`/`CategoryBreakdownAdapter` còn `notifyDataSetChanged()`; `TransactionsViewModel` vẫn tải toàn bộ giao dịch vào RAM thay vì Paging 3 + SQL WHERE; thiếu `SplashScreen` + `BaselineProfile`.
+3. **Bước 3 – Thực thi 4 Pha song hành:** Pha 1 (PP1 làm phẳng layout + `ViewStub`) → Pha 2 (PP4 khử Overdraw nền) → Pha 3 (PP2 OGG audio + `AvatarBitmapCache`) → Pha 4 (PP3 ViewModel animation flags, `DiffUtil`, `Paging 3`, `core-splashscreen`, `BaselineProfile`).
+4. **Bước 4 & 5 (S4/S5 – Đo lại A/B cùng điện thoại USB):** So sánh Trước/Sau trên cùng 1 thiết bị Android USB, cùng Android OS, cùng dữ liệu, cùng kịch bản `:macrobenchmark` + `live` + Debug GPU Overdraw; tách Ý tưởng 2 (SQLCipher raw key `x'...'`) sang cổng tùy chọn sau khi có số đo Baseline Profile.

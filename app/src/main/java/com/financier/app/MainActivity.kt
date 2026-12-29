@@ -11,6 +11,7 @@ import com.financier.app.common.AppAudio
 import com.financier.app.common.AppThemePreferences
 import com.financier.app.common.DeviceEnvironmentAdvisor
 import com.financier.app.common.LocaleHelper
+import com.financier.app.common.ScreenPerfTracker
 import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
@@ -74,6 +75,7 @@ class MainActivity : AppCompatActivity() {
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        window.setBackgroundDrawable(null)
 
         setupNavigation()
         DailyNewsScheduler.scheduleDaily8AM(this)
@@ -127,9 +129,42 @@ class MainActivity : AppCompatActivity() {
 
         handleNavigationIntent(intent)
 
+        val topLevelDestinations = setOf(
+            R.id.dashboardFragment,
+            R.id.transactionsFragment,
+            R.id.budgetFragment,
+            R.id.reportsFragment,
+            R.id.profileFragment
+        )
+        val navHostView = navHostFragment.view ?: findViewById<android.view.View>(R.id.nav_host_fragment)
+        val bottomNavHeightPx = resources.getDimensionPixelSize(R.dimen.bottom_nav_height)
+
         var hasSeenDestination = false
-        navController.addOnDestinationChangedListener { _, _, _ ->
-            if (hasSeenDestination) AppAudio.playClick(this)
+        navController.addOnDestinationChangedListener { _, destination, _ ->
+            val showBottomNav = destination.id in topLevelDestinations
+            binding.bottomNav.visibility = if (showBottomNav) android.view.View.VISIBLE else android.view.View.GONE
+            binding.bottomNavDivider.visibility = if (showBottomNav) android.view.View.VISIBLE else android.view.View.GONE
+            (navHostView?.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp ->
+                val targetMargin = if (showBottomNav) bottomNavHeightPx else 0
+                if (lp.bottomMargin != targetMargin) {
+                    lp.bottomMargin = targetMargin
+                    navHostView.layoutParams = lp
+                }
+            }
+
+            val screenLabel = runCatching {
+                resources.getResourceEntryName(destination.id)
+            }.getOrNull() ?: destination.label?.toString() ?: "MainActivity"
+            ScreenPerfTracker.setCurrentScreen(this, screenLabel)
+            if (hasSeenDestination) {
+                ScreenPerfTracker.setInteractionState(this, "navigating")
+                binding.root.post {
+                    if (!isDestroyed) {
+                        ScreenPerfTracker.setInteractionState(this, "idle")
+                    }
+                }
+                AppAudio.playClick(this)
+            }
             hasSeenDestination = true
         }
     }

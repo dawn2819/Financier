@@ -28,6 +28,10 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
 
     private var loadJob: Job? = null
 
+    var hasPlayedCardAnimation: Boolean = false
+    var hasPlayedChartAnimation: Boolean = false
+    var hasPlayedListAnimation: Boolean = false
+
     private val _budget = MutableLiveData<Pair<Double, Double>>()
     /** Pair of (monthlySpent, monthlyLimit) across all budgets for the current month. */
     val budget: LiveData<Pair<Double, Double>> = _budget
@@ -78,7 +82,8 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
     fun loadData() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch(Dispatchers.IO) {
-            val settings = settingsDao.getSettingsByUser(userId)
+            com.financier.app.common.ScreenPerfTracker.traceSection("DashboardViewModel.loadData") {
+                val settings = settingsDao.getSettingsByUser(userId)
             val targetCurrency = settings?.currency ?: "VND"
 
             val allAccounts = accountDao.getAllAccountsIncludingArchivedSync(userId)
@@ -98,9 +103,14 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
             val scale = MoneyValidator.scaleForCurrency(targetCurrency)
 
             val txList = txDao.getTransactionsInRangeSync(userId, monthRange.startInclusiveMs, monthRange.endExclusiveMs)
+            val scopedTxList = if (selectedAccountId == -1L) {
+                txList
+            } else {
+                txList.filter { it.accountId == selectedAccountId }
+            }
             var incomeBd = BigDecimal.ZERO
             var expenseBd = BigDecimal.ZERO
-            for (tx in txList.filter { selectedAccountId == -1L || it.accountId == selectedAccountId }) {
+            for (tx in scopedTxList) {
                 val accCurrency = accountCurrencyMap[tx.accountId] ?: "VND"
                 val converted = MoneyValidator.convertExact(tx.amount, accCurrency, targetCurrency)
                 if (tx.type == "INCOME") {
@@ -124,7 +134,7 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
             for (sumRow in accountSums) {
                 val accCurrency = accountCurrencyMap[sumRow.accountId] ?: "VND"
                 val sumBd = BigDecimal.valueOf(sumRow.totalCents, 2)
-                val converted = MoneyValidator.convertExact(sumBd.toDouble(), accCurrency, targetCurrency)
+                val converted = MoneyValidator.convertExact(sumBd, accCurrency, targetCurrency)
                 if (sumRow.type == "INCOME") {
                     netTxBd = netTxBd.add(converted)
                 } else {
@@ -176,13 +186,15 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
 
             var budgetSpentBd = BigDecimal.ZERO
             var budgetLimitBd = BigDecimal.ZERO
+            val countedTxIds = HashSet<Long>()
             for (b in db.budgetDao().getBudgetsByMonthSync(userId, month, yearInt)) {
                 budgetLimitBd = budgetLimitBd.add(
                     MoneyValidator.convertExact(b.limitAmount, b.currency, targetCurrency)
                 )
-                for (tx in txList) {
+                for (tx in scopedTxList) {
                     if (tx.type == "EXPENSE" && com.financier.app.data.repository.TransactionFilter
-                            .matchesCategory(tx, b.categoryId, b.category, "EXPENSE")
+                            .matchesCategory(tx, b.categoryId, b.category, "EXPENSE") &&
+                        countedTxIds.add(tx.id)
                     ) {
                         budgetSpentBd = budgetSpentBd.add(
                             MoneyValidator.convertExact(tx.amount, accountCurrencyMap[tx.accountId] ?: "VND", targetCurrency)
@@ -194,19 +206,42 @@ class DashboardViewModel(context: Context, private val userId: Long) : ViewModel
             val budgetLimit = budgetLimitBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
 
             withContext(Dispatchers.Main) {
-                _accountCurrencyMap.value = accountCurrencyMap
-                _currency.value = targetCurrency
-                _budget.value = budgetSpent to budgetLimit
-                _balance.value = totalBalance
-                _monthlyIncome.value = income
-                _monthlyExpense.value = expense
-                _dailySpending.value = daily
-                _weeklyTrend.value = trendData
-                _accountName.value = if (selectedAccountId == -1L) "" else selAccount?.name ?: "Tài khoản"
-                _accounts.value = accounts
+                if (_accountCurrencyMap.value != accountCurrencyMap) {
+                    _accountCurrencyMap.value = accountCurrencyMap
+                }
+                if (_currency.value != targetCurrency) {
+                    _currency.value = targetCurrency
+                }
+                val newBudget = budgetSpent to budgetLimit
+                if (_budget.value != newBudget) {
+                    _budget.value = newBudget
+                }
+                if (_balance.value != totalBalance) {
+                    _balance.value = totalBalance
+                }
+                if (_monthlyIncome.value != income) {
+                    _monthlyIncome.value = income
+                }
+                if (_monthlyExpense.value != expense) {
+                    _monthlyExpense.value = expense
+                }
+                if (_dailySpending.value != daily) {
+                    _dailySpending.value = daily
+                }
+                if (_weeklyTrend.value != trendData) {
+                    _weeklyTrend.value = trendData
+                }
+                val displayAccountName = if (selectedAccountId == -1L) "" else selAccount?.name ?: "Tài khoản"
+                if (_accountName.value != displayAccountName) {
+                    _accountName.value = displayAccountName
+                }
+                if (_accounts.value != accounts) {
+                    _accounts.value = accounts
+                }
                 if (_selectedAccountId.value != selectedAccountId) {
                     _selectedAccountId.value = selectedAccountId
                 }
+            }
             }
         }
     }

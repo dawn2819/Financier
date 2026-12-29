@@ -3,6 +3,7 @@ plugins {
     id 'org.jetbrains.kotlin.android'
     id 'kotlin-kapt'
     id 'androidx.navigation.safeargs.kotlin'
+    id 'androidx.baselineprofile'
 }
 
 android {
@@ -35,8 +36,16 @@ android {
     def hasReleaseSigning = releaseStoreFileObj != null && releaseStoreFileObj.exists() &&
         !releaseStorePassword.isEmpty() && !releaseKeyAlias.isEmpty() && !releaseKeyPassword.isEmpty()
 
+    def isPrepUi = project.hasProperty('financierPrepUi') &&
+        project.property('financierPrepUi').toString().toBoolean()
+    def appLabelPlaceholder = isPrepUi ? "Financier Prep UI" : "@string/app_name"
+
     defaultConfig {
         applicationId "com.financier.app"
+        if (isPrepUi) {
+            applicationIdSuffix ".prepui"
+        }
+        manifestPlaceholders = [appLabel: appLabelPlaceholder]
         minSdk 30
         targetSdk 34
         versionCode 1
@@ -71,6 +80,18 @@ android {
                 signingConfig signingConfigs.release
             }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        benchmark {
+            initWith buildTypes.release
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+            debuggable false
+        }
+    }
+
+    sourceSets {
+        benchmark {
+            java.srcDirs += 'src/release/java'
         }
     }
 
@@ -124,6 +145,7 @@ kapt {
 dependencies {
     // AndroidX Core
     implementation 'androidx.core:core-ktx:1.12.0'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
     implementation 'androidx.activity:activity-ktx:1.8.2'
@@ -139,6 +161,8 @@ dependencies {
     // Room Database
     implementation "androidx.room:room-runtime:2.6.1"
     implementation "androidx.room:room-ktx:2.6.1"
+    implementation "androidx.room:room-paging:2.6.1"
+    implementation "androidx.paging:paging-runtime:3.3.6"
     kapt "androidx.room:room-compiler:2.6.1"
 
     // SQLCipher
@@ -179,6 +203,11 @@ dependencies {
     // QR Code Scanner
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
 
+    // Performance telemetry & baseline profile installer
+    implementation "androidx.metrics:metrics-performance:1.0.0-beta01"
+    implementation "androidx.profileinstaller:profileinstaller:1.4.1"
+    baselineProfile project(':macrobenchmark')
+
     // Testing
     testImplementation 'junit:junit:4.13.2'
     testImplementation "androidx.room:room-testing:2.6.1"
@@ -186,4 +215,9 @@ dependencies {
     testImplementation "org.robolectric:robolectric:4.12.2"
     androidTestImplementation 'androidx.test.ext:junit:1.1.5'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'
+}
+
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
 }

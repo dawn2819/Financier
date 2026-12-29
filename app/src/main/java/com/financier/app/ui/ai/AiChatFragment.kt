@@ -17,13 +17,18 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.financier.app.R
 import com.financier.app.common.AuthVault
 import com.financier.app.common.CurrencyFormatter
+import com.financier.app.common.DateFormatter
+import com.financier.app.common.MoneyValidator
 import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SecureStorageException
 import com.financier.app.common.SessionManager
+import com.financier.app.data.local.AppDatabase
 import com.financier.app.data.local.entity.AiActionDraftEntity
 import com.financier.app.data.repository.AiGuardrails
 import com.financier.app.data.repository.ModelDiscoveryResult
@@ -34,6 +39,15 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 class AiChatFragment : Fragment() {
 
@@ -42,7 +56,6 @@ class AiChatFragment : Fragment() {
     private lateinit var viewModel: AiChatViewModel
     private lateinit var chatAdapter: ChatAdapter
 
-    private var activeDraftDialog: AlertDialog? = null
     private var shownDraftId: String? = null
 
     override fun onCreateView(
@@ -63,11 +76,52 @@ class AiChatFragment : Fragment() {
             AiChatViewModel.Factory(requireContext(), userId)
         )[AiChatViewModel::class.java]
 
+        binding.btnBackAi.setOnClickListener {
+            findNavController().popBackStack()
+        }
+
         setupChat()
         setupQuickChips()
         setupAiSettings()
         observeData()
         updateModeStatus()
+        loadLiveRecordsBanner(userId)
+    }
+
+    private fun loadLiveRecordsBanner(userId: Long) {
+        if (userId <= 0L) return
+        val ctx = requireContext()
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            val db = AppDatabase.getDatabase(ctx)
+            val targetCurrency = db.settingsDao().getSettingsByUser(userId)?.currency ?: "VND"
+            val accounts = db.financialAccountDao().getAllAccountsIncludingArchivedSync(userId)
+            val accCurMap = accounts.associate { it.id to it.currency }
+            val tz = TimeZone.getDefault()
+            val nowMs = System.currentTimeMillis()
+            val (month, year) = DateFormatter.monthYearFromTimestamp(nowMs, tz)
+            val range = DateFormatter.monthRange(month, year, tz)
+            val txs = db.transactionDao().getTransactionsInRangeSync(userId, range.startInclusiveMs, range.endExclusiveMs)
+
+            var inBd = BigDecimal.ZERO
+            var outBd = BigDecimal.ZERO
+            for (tx in txs) {
+                val cur = accCurMap[tx.accountId] ?: "VND"
+                val conv = MoneyValidator.convertExact(tx.amount, cur, targetCurrency)
+                if (tx.type == "INCOME") inBd = inBd.add(conv)
+                else if (tx.type == "EXPENSE") outBd = outBd.add(conv)
+            }
+            val scale = MoneyValidator.scaleForCurrency(targetCurrency)
+            val income = inBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
+            val expense = outBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
+            val monthTitle = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(nowMs))
+
+            withContext(Dispatchers.Main) {
+                if (!isAdded || _binding == null) return@withContext
+                binding.tvAiRecordsHeader.text = getString(R.string.ai_from_records_label, monthTitle)
+                binding.tvAiRecordsIncome.text = "${getString(R.string.income)}: +${CurrencyFormatter.formatShort(income, targetCurrency)}"
+                binding.tvAiRecordsExpense.text = "${getString(R.string.expenses)}: -${CurrencyFormatter.formatShort(expense, targetCurrency)}"
+            }
+        }
     }
 
     private fun setupChat() {
@@ -553,13 +607,12 @@ class AiChatFragment : Fragment() {
         viewModel.pendingDraft.observe(viewLifecycleOwner) { draft ->
             if (draft == null) {
                 shownDraftId = null
-                activeDraftDialog?.dismiss()
-                activeDraftDialog = null
+                binding.cardAiDraft.visibility = View.GONE
                 return@observe
             }
             if (draft.draftId != shownDraftId) {
                 shownDraftId = draft.draftId
-                showDraftConfirmationDialog(draft)
+                bindInlineDraftCard(draft)
             }
         }
 
@@ -571,6 +624,7 @@ class AiChatFragment : Fragment() {
             }
             if (ledgerChanged) {
                 parentFragmentManager.setFragmentResult("financier_ledger_changed", Bundle.EMPTY)
+                loadLiveRecordsBanner(SessionManager.getUserId(requireContext()))
             }
             viewModel.consumeFeedback()
         }
@@ -595,72 +649,80 @@ class AiChatFragment : Fragment() {
         }
     }
 
-    private fun showDraftConfirmationDialog(draft: AiActionDraftEntity) {
-        activeDraftDialog?.dismiss()
-        val context = requireContext()
+    private fun bindInlineDraftCard(draft: AiActionDraftEntity) {
         val remainingMinutes = (((draft.expiresAt - System.currentTimeMillis()).coerceAtLeast(60_000L)) + 59_999L) / 60_000L
 
-        val message = when (draft.actionType) {
+        when (draft.actionType) {
             AiGuardrails.ACTION_ADD_MANUAL_TRANSACTION -> {
                 val txLabel = if (draft.txType == "INCOME") {
                     getString(R.string.ai_draft_tx_income)
                 } else {
                     getString(R.string.ai_draft_tx_expense)
                 }
-                val actionLabel = getString(R.string.ai_draft_action_add_tx, txLabel)
                 val walletName = draft.accountName?.takeIf { it.isNotBlank() } ?: "-"
                 val amountFormatted = CurrencyFormatter.format(draft.amount, draft.currency)
-                val noteDisplay = draft.note.ifBlank { "-" }
-                getString(
-                    R.string.ai_draft_details_add_tx,
-                    actionLabel,
-                    walletName,
-                    draft.categoryName,
-                    amountFormatted,
-                    noteDisplay,
-                    remainingMinutes.toInt()
-                )
+                val noteDisplay = draft.note.trim()
+
+                binding.tvDraftKey1.text = getString(R.string.filter_type)
+                binding.tvDraftVal1.text = txLabel
+                binding.tvDraftKey2.text = getString(R.string.amount)
+                binding.tvDraftVal2.text = amountFormatted
+                binding.tvDraftKey3.text = getString(R.string.tx_detail_account)
+                binding.tvDraftVal3.text = walletName
+                binding.tvDraftKey4.text = getString(R.string.tx_detail_category)
+                binding.tvDraftVal4.text = draft.categoryName
+
+                val hasNote = noteDisplay.isNotEmpty()
+                val noteVis = if (hasNote) View.VISIBLE else View.GONE
+                binding.divDraft4.visibility = noteVis
+                binding.tvDraftKey5.visibility = noteVis
+                binding.tvDraftVal5.visibility = noteVis
+                if (hasNote) {
+                    binding.tvDraftKey5.text = getString(R.string.tx_detail_note)
+                    binding.tvDraftVal5.text = noteDisplay
+                }
             }
             AiGuardrails.ACTION_ADJUST_BUDGET -> {
-                val actionLabel = getString(R.string.ai_draft_action_adjust_budget)
                 val currentLimitFormatted = draft.oldLimitAmount
                     ?.let { CurrencyFormatter.format(it, draft.currency) }
                     ?: "-"
                 val proposedLimitFormatted = CurrencyFormatter.format(draft.amount, draft.currency)
-                getString(
-                    R.string.ai_draft_details_adjust_budget,
-                    actionLabel,
-                    draft.categoryName,
+
+                binding.tvDraftKey1.text = getString(R.string.tx_detail_category)
+                binding.tvDraftVal1.text = draft.categoryName
+                binding.tvDraftKey2.text = getString(R.string.filter_period)
+                binding.tvDraftVal2.text = String.format(
+                    Locale.getDefault(),
+                    "%02d/%d",
                     draft.budgetMonth ?: 1,
-                    draft.budgetYear ?: 2026,
-                    currentLimitFormatted,
-                    proposedLimitFormatted,
-                    remainingMinutes.toInt()
+                    draft.budgetYear ?: 2026
                 )
+                binding.tvDraftKey3.text = getString(R.string.budget_title)
+                binding.tvDraftVal3.text = currentLimitFormatted
+                binding.tvDraftKey4.text = getString(R.string.update)
+                binding.tvDraftVal4.text = proposedLimitFormatted
+
+                binding.divDraft4.visibility = View.GONE
+                binding.tvDraftKey5.visibility = View.GONE
+                binding.tvDraftVal5.visibility = View.GONE
             }
             else -> return
         }
 
-        val dialog = MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.ai_draft_confirm_title)
-            .setMessage(message)
-            .setCancelable(false)
-            .setPositiveButton(R.string.ai_draft_confirm_btn) { _, _ ->
-                viewModel.confirmActionDraft(draft.draftId)
-            }
-            .setNegativeButton(R.string.ai_draft_cancel_btn) { _, _ ->
-                viewModel.cancelActionDraft(draft.draftId)
-            }
-            .create()
+        binding.tvDraftExpiry.text = getString(R.string.ai_draft_footer_note, remainingMinutes.toInt())
+        binding.cardAiDraft.visibility = View.VISIBLE
 
-        ScreenSecurityHelper.applySecureFlags(dialog.window)
-        activeDraftDialog = dialog
-        dialog.show()
+        binding.btnDraftConfirm.setOnClickListener {
+            binding.cardAiDraft.visibility = View.GONE
+            viewModel.confirmActionDraft(draft.draftId)
+        }
+        binding.btnDraftCancel.setOnClickListener {
+            binding.cardAiDraft.visibility = View.GONE
+            viewModel.cancelActionDraft(draft.draftId)
+        }
     }
 
     override fun onDestroyView() {
-        activeDraftDialog?.dismiss()
-        activeDraftDialog = null
         shownDraftId = null
         super.onDestroyView()
         _binding = null

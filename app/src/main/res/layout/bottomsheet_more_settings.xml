@@ -1,0 +1,534 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/surface_container_low"
+    android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="24dp">
+
+        <!-- Circular back button + More settings title (page_14) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/btn_more_back"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_canva_circle_surface"
+                android:contentDescription="@string/back"
+                android:padding="10dp"
+                android:src="@drawable/ic_chevron_left"
+                app:tint="@color/on_surface" />
+
+            <TextView
+                style="@style/TextAppearance.Financier.ScreenTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:text="@string/profile_more_settings"
+                android:textSize="20sp" />
+        </LinearLayout>
+
+        <!-- Categories -->
+        <LinearLayout
+            android:id="@+id/row_manage_categories"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.MonogramBadge"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_canva_circle_monogram_rose"
+                android:gravity="center"
+                android:text="C" />
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/manage_categories_title"
+                android:textSize="14sp" />
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:tint="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <!-- Notifications (opens toggle dialog) -->
+        <LinearLayout
+            android:id="@+id/row_notifications"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.MonogramBadge"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_canva_circle_monogram_rose"
+                android:gravity="center"
+                android:text="N" />
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/notifications_label"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tv_notifications_status"
+                style="@style/TextAppearance.Financier.BodyMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:text="@string/app_pin_status_on" />
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:tint="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <!-- Sound and music (opens toggle dialog) -->
+        <LinearLayout
+            android:id="@+id/row_sound_music"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.MonogramBadge"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_canva_circle_monogram_rose"
+                android:gravity="center"
+                android:text="S" />
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/profile_sound_music"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tv_sound_status"
+                style="@style/TextAppearance.Financier.BodyMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:text="@string/app_pin_status_on" />
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:tint="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <!-- App PIN -->
+        <LinearLayout
+            android:id="@+id/row_app_pin"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.MonogramBadge"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_canva_circle_monogram_rose"
+                android:gravity="center"
+                android:text="P" />
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/app_pin_title"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tv_app_pin_status"
+                style="@style/TextAppearance.Financier.BodyMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:text="@string/app_pin_status_off" />
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:tint="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <!-- Lock now -->
+        <LinearLayout
+            android:id="@+id/row_lock_now"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.MonogramBadge"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_canva_circle_monogram_rose"
+                android:gravity="center"
+                android:text="L" />
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/lock_now_label"
+                android:textSize="14sp" />
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:tint="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <!-- Back up data -->
+        <LinearLayout
+            android:id="@+id/row_backup_export"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.MonogramBadge"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_canva_circle_monogram_rose"
+                android:gravity="center"
+                android:text="B" />
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/profile_backup_data"
+                android:textSize="14sp" />
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:tint="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <!-- Restore backup -->
+        <LinearLayout
+            android:id="@+id/row_backup_restore"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.MonogramBadge"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_canva_circle_monogram_rose"
+                android:gravity="center"
+                android:text="R" />
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/backup_restore_row"
+                android:textSize="14sp" />
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:tint="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <!-- Device security -->
+        <LinearLayout
+            android:id="@+id/row_device_environment"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.MonogramBadge"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_canva_circle_monogram_rose"
+                android:gravity="center"
+                android:text="D" />
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/device_env_row_title"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tv_device_environment_status"
+                style="@style/TextAppearance.Financier.BodyMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:text="@string/device_env_status_normal" />
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:tint="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <!-- Connected Services shortcuts -->
+        <LinearLayout
+            android:id="@+id/row_bank_link"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.MonogramBadge"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_canva_circle_monogram_rose"
+                android:gravity="center"
+                android:text="K" />
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/bank_link_title"
+                android:textSize="14sp" />
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:tint="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/row_nearby_atms"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.MonogramBadge"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_canva_circle_monogram_rose"
+                android:gravity="center"
+                android:text="A" />
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/nearby_places_title"
+                android:textSize="14sp" />
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:tint="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/row_crypto_wallet"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.MonogramBadge"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_canva_circle_monogram_rose"
+                android:gravity="center"
+                android:text="W" />
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/crypto_wallet_title"
+                android:textSize="14sp" />
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:tint="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <!-- Sign out (crimson row per page_14) -->
+        <LinearLayout
+            android:id="@+id/btn_sign_out"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <ImageView
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_canva_circle_error"
+                android:importantForAccessibility="no"
+                android:padding="10dp"
+                android:src="@drawable/ic_sign_out"
+                app:tint="@color/error" />
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/sign_out"
+                android:textColor="@color/error"
+                android:textSize="14sp" />
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:tint="@color/error" />
+        </LinearLayout>
+
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

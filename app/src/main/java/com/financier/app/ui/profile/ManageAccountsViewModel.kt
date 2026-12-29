@@ -9,8 +9,23 @@ import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
 import com.financier.app.data.local.entity.FinancialAccountEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.math.BigDecimal
+import java.math.RoundingMode
+
+data class AccountWithBalance(
+    val account: FinancialAccountEntity,
+    val balance: Double
+)
+
+data class AccountsSummaryState(
+    val items: List<AccountWithBalance>,
+    val totalConverted: Double,
+    val displayCurrency: String,
+    val singleCurrencyOnly: Boolean
+)
 
 class ManageAccountsViewModel(context: Context, private val userId: Long) : ViewModel() {
 
@@ -19,9 +34,68 @@ class ManageAccountsViewModel(context: Context, private val userId: Long) : View
     private val appContext = context.applicationContext
     private val db: AppDatabase by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppDatabase.getDatabase(appContext) }
     private val accountDao by lazy { db.financialAccountDao() }
+    private val txDao by lazy { db.transactionDao() }
+    private val settingsDao by lazy { db.settingsDao() }
+
+    private var summaryJob: Job? = null
 
     val accounts: LiveData<List<FinancialAccountEntity>> = liveData(Dispatchers.IO) {
         emitSource(accountDao.getAccountsByUser(userId))
+    }
+
+    private val _summaryState = MutableLiveData<AccountsSummaryState>()
+    val summaryState: LiveData<AccountsSummaryState> = _summaryState
+
+    fun refreshSummary(rawAccounts: List<FinancialAccountEntity>? = accounts.value) {
+        val currentList = rawAccounts ?: return
+        summaryJob?.cancel()
+        summaryJob = viewModelScope.launch(Dispatchers.IO) {
+            val targetCurrency = settingsDao.getSettingsByUser(userId)?.currency ?: "VND"
+            val scale = MoneyValidator.scaleForCurrency(targetCurrency)
+            val sumsByAccount = txDao.getAccountBalanceSums(userId).groupBy { it.accountId }
+            var totalBd = BigDecimal.ZERO
+            var sameCurrencyTotalBd = BigDecimal.ZERO
+
+            val items = currentList.map { acc ->
+                var balBd = if (acc.initialBalance.isFinite()) {
+                    BigDecimal.valueOf(acc.initialBalance)
+                } else {
+                    BigDecimal.ZERO
+                }
+                for (sumRow in sumsByAccount[acc.id].orEmpty()) {
+                    val deltaBd = BigDecimal.valueOf(sumRow.totalCents, 2)
+                    balBd = if (sumRow.type.equals("INCOME", ignoreCase = true)) {
+                        balBd.add(deltaBd)
+                    } else {
+                        balBd.subtract(deltaBd)
+                    }
+                }
+                totalBd = totalBd.add(MoneyValidator.convertExact(balBd, acc.currency, targetCurrency))
+                sameCurrencyTotalBd = sameCurrencyTotalBd.add(balBd)
+
+                val accScale = MoneyValidator.scaleForCurrency(acc.currency)
+                val balDouble = balBd.setScale(accScale, RoundingMode.HALF_UP).toDouble()
+                AccountWithBalance(account = acc, balance = balDouble)
+            }
+            val distinctCurrencies = currentList.map { it.currency }.distinct()
+            val summaryCurrency = if (distinctCurrencies.size == 1) distinctCurrencies.first() else targetCurrency
+            val finalTotal = if (distinctCurrencies.size == 1 && summaryCurrency != targetCurrency) {
+                sameCurrencyTotalBd
+                    .setScale(MoneyValidator.scaleForCurrency(summaryCurrency), RoundingMode.HALF_UP)
+                    .toDouble()
+            } else {
+                totalBd.setScale(scale, RoundingMode.HALF_UP).toDouble()
+            }
+
+            withContext(Dispatchers.Main) {
+                _summaryState.value = AccountsSummaryState(
+                    items = items,
+                    totalConverted = finalTotal,
+                    displayCurrency = summaryCurrency,
+                    singleCurrencyOnly = distinctCurrencies.size <= 1
+                )
+            }
+        }
     }
 
     fun addAccount(

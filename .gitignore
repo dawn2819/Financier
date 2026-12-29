@@ -37,3 +37,8 @@ Thumbs.db
 .apk-download/
 .gradle-user/
 serve_apk.js
+perf_demo_reports/
+dist/
+
+__pycache__/
+*.pyc

@@ -4,315 +4,440 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background">
+    android:scrollbars="none">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingHorizontal="@dimen/screen_margin"
-        android:paddingBottom="100dp">
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="28dp">
 
-        <!-- Header -->
-        <LinearLayout
+        <TextView
+            android:id="@+id/tv_profile_title"
+            style="@style/TextAppearance.Financier.ScreenTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginTop="12dp"
-            android:layout_marginBottom="14dp">
-            <TextView
-                style="@style/TextAppearance.Financier.ScreenTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/profile_title" />
-        </LinearLayout>
+            android:layout_marginBottom="16dp"
+            android:text="@string/profile_title" />
 
-        <!-- Avatar section -->
-        <LinearLayout
+        <!-- Profile Header Card: 64dp avatar/monogram + Edit pill (page_06) -->
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:layout_marginBottom="24dp">
+            android:layout_marginBottom="20dp"
+            android:background="@drawable/bg_canva_card"
+            android:padding="16dp">
 
-            <com.google.android.material.imageview.ShapeableImageView
-                android:id="@+id/iv_profile_avatar"
-                android:layout_width="72dp"
-                android:layout_height="72dp"
-                app:shapeAppearanceOverlay="@style/ShapeCircle"
-                android:src="@drawable/ic_default_avatar"
-                android:scaleType="centerCrop"
-                android:layout_marginBottom="12dp"/>
+            <FrameLayout
+                android:id="@+id/avatar_container"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:clickable="true"
+                android:focusable="true"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent">
+
+                <TextView
+                    android:id="@+id/tv_avatar_monogram"
+                    style="@style/TextAppearance.Financier.MonogramBadge"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_canva_circle_monogram_rose"
+                    android:gravity="center"
+                    android:text="F"
+                    android:textSize="24sp" />
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/iv_profile_avatar"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/ic_default_avatar"
+                    android:visibility="gone"
+                    app:shapeAppearanceOverlay="@style/ShapeCircle" />
+            </FrameLayout>
 
             <TextView
                 android:id="@+id/tv_display_name"
-                android:layout_width="wrap_content"
+                style="@style/TextAppearance.Financier.SectionTitle"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_marginEnd="8dp"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text=""
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="@color/on_surface"/>
+                app:layout_constraintBottom_toTopOf="@id/tv_username"
+                app:layout_constraintEnd_toStartOf="@id/btn_edit_avatar"
+                app:layout_constraintStart_toEndOf="@id/avatar_container"
+                app:layout_constraintTop_toTopOf="@id/avatar_container"
+                app:layout_constraintVertical_chainStyle="packed" />
 
             <TextView
                 android:id="@+id/tv_username"
-                android:layout_width="wrap_content"
+                style="@style/TextAppearance.Financier.BodyMeta"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text=""
-                android:textSize="14sp"
-                android:textColor="@color/on_surface_variant"
+                android:layout_marginStart="14dp"
                 android:layout_marginTop="2dp"
-                android:layout_marginBottom="8dp"/>
+                android:layout_marginEnd="8dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text=""
+                app:layout_constraintBottom_toBottomOf="@id/avatar_container"
+                app:layout_constraintEnd_toStartOf="@id/btn_edit_avatar"
+                app:layout_constraintStart_toEndOf="@id/avatar_container"
+                app:layout_constraintTop_toBottomOf="@id/tv_display_name" />
 
             <TextView
+                android:id="@+id/btn_edit_avatar"
+                style="@style/TextAppearance.Financier.PillLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_canva_pill_rose"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="14dp"
+                android:text="@string/profile_edit_btn"
+                android:textSize="12sp"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <!-- 1. Accounts -->
+        <TextView
+            style="@style/TextAppearance.Financier.BodyMeta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginBottom="6dp"
+            android:fontFamily="@font/montserrat"
+            android:text="@string/accounts_title"
+            android:textStyle="bold" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/row_manage_accounts"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="16dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:text="@string/manage_accounts"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/tv_accounts_linked_count"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/tv_accounts_linked_count"
+                style="@style/TextAppearance.Financier.BodyMeta"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/premium_member"
+                android:layout_marginEnd="6dp"
+                android:text=""
+                android:textSize="13sp"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/iv_accounts_chevron"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <ImageView
+                android:id="@+id/iv_accounts_chevron"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:tint="@color/on_surface_variant" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <!-- 2. Currency -->
+        <TextView
+            style="@style/TextAppearance.Financier.BodyMeta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginBottom="6dp"
+            android:fontFamily="@font/montserrat"
+            android:text="@string/currency_label"
+            android:textStyle="bold" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/row_currency"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="16dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:text="@string/currency_label"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/tv_currency"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/tv_currency"
+                style="@style/TextAppearance.Financier.BodyMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:text="VND"
+                android:textSize="13sp"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/iv_currency_chevron"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <ImageView
+                android:id="@+id/iv_currency_chevron"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:tint="@color/on_surface_variant" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <!-- 3. Language -->
+        <TextView
+            style="@style/TextAppearance.Financier.BodyMeta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginBottom="6dp"
+            android:fontFamily="@font/montserrat"
+            android:text="@string/language_label"
+            android:textStyle="bold" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/row_language"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="16dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:text="@string/language_label"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/tv_language"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/tv_language"
+                style="@style/TextAppearance.Financier.BodyMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:text="Tiếng Việt"
+                android:textSize="13sp"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/iv_lang_chevron"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <ImageView
+                android:id="@+id/iv_lang_chevron"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:tint="@color/on_surface_variant" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <!-- 4. Appearance (custom 40x22dp capsule switch) -->
+        <TextView
+            style="@style/TextAppearance.Financier.BodyMeta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginBottom="6dp"
+            android:fontFamily="@font/montserrat"
+            android:text="@string/appearance_label"
+            android:textStyle="bold" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/row_appearance"
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="16dp">
+
+            <TextView
+                android:id="@+id/tv_dark_mode_title"
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:text="@string/profile_dark_mode"
+                app:layout_constraintBottom_toTopOf="@id/tv_appearance"
+                app:layout_constraintEnd_toStartOf="@id/switch_dark_mode"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintVertical_chainStyle="packed" />
+
+            <TextView
+                android:id="@+id/tv_appearance"
+                style="@style/TextAppearance.Financier.BodyMeta"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:text="@string/theme_system"
                 android:textSize="11sp"
-                android:textColor="@color/secondary"
-                android:textStyle="bold"
-                android:background="@drawable/bg_badge"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="4dp"/>
-        </LinearLayout>
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/switch_dark_mode"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tv_dark_mode_title" />
 
-        <!-- Accounts -->
-        <androidx.cardview.widget.CardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            app:cardBackgroundColor="@color/surface_container"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="0dp">
-            <LinearLayout
-                android:layout_width="match_parent"
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switch_dark_mode"
+                style="@style/Widget.Financier.CanvaSwitch"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:text="@string/account_group_title"
-                    android:textColor="@color/on_surface_variant"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-                <LinearLayout android:id="@+id/row_manage_accounts" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/manage_accounts" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
-                </LinearLayout>
-                <LinearLayout android:id="@+id/row_manage_categories" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/manage_categories_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
-                </LinearLayout>
-            </LinearLayout>
-        </androidx.cardview.widget.CardView>
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:useMaterialThemeColors="false" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
 
-        <!-- Preferences -->
-        <androidx.cardview.widget.CardView
-            android:layout_width="match_parent"
+        <!-- 5. Security: Biometric unlock (custom 40x22dp capsule switch) -->
+        <TextView
+            style="@style/TextAppearance.Financier.BodyMeta"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            app:cardBackgroundColor="@color/surface_container"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="0dp"
-            android:layout_marginBottom="12dp">
-            <LinearLayout
-                android:layout_width="match_parent"
+            android:layout_marginStart="4dp"
+            android:layout_marginBottom="6dp"
+            android:fontFamily="@font/montserrat"
+            android:text="@string/security_privacy"
+            android:textStyle="bold" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_canva_card"
+            android:paddingHorizontal="16dp">
+
+            <TextView
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
+                android:text="@string/profile_biometric_title"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/switch_biometric"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/general_preferences"
-                    android:textSize="10sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/on_surface_variant"
-                    android:letterSpacing="0.05"
-                    android:layout_marginBottom="12dp"/>
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switch_biometric"
+                style="@style/Widget.Financier.CanvaSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:useMaterialThemeColors="false" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
 
-                <!-- Language row -->
-                <LinearLayout
-                    android:id="@+id/row_language"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/language_label" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <TextView android:id="@+id/tv_language" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Tiếng Việt" android:textSize="14sp" android:textColor="@color/on_surface_variant"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:layout_marginStart="4dp"/>
-                </LinearLayout>
+        <!-- 6. About: App version / More settings card (opens page_14 sheet) -->
+        <TextView
+            style="@style/TextAppearance.Financier.BodyMeta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginBottom="6dp"
+            android:fontFamily="@font/montserrat"
+            android:text="@string/profile_about_section"
+            android:textStyle="bold" />
 
-                <!-- Currency row -->
-                <LinearLayout
-                    android:id="@+id/row_currency"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/currency_label" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <TextView android:id="@+id/tv_currency" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="VND" android:textSize="14sp" android:textColor="@color/on_surface_variant"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:layout_marginStart="4dp"/>
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/row_appearance"
-                    android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/appearance_label" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <TextView android:id="@+id/tv_appearance" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/theme_system" android:textSize="14sp" android:textColor="@color/on_surface_variant"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:layout_marginStart="4dp" android:importantForAccessibility="no"/>
-                </LinearLayout>
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:layout_marginBottom="4dp"
-                    android:text="@string/notifications_sound_group"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/on_surface_variant" />
-
-                <!-- Notifications -->
-                <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/notifications_label" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switch_notifications" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true"/>
-                </LinearLayout>
-
-                <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/background_music" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switch_background_music" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-                </LinearLayout>
-
-                <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/sound_effects" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switch_sound_effects" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true"/>
-                </LinearLayout>
-
-            </LinearLayout>
-        </androidx.cardview.widget.CardView>
-
-        <!-- Security card -->
-        <androidx.cardview.widget.CardView
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/row_more_settings"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardBackgroundColor="@color/surface_container"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="0dp"
-            android:layout_marginBottom="12dp">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/security_privacy" android:textSize="10sp" android:textStyle="bold" android:textColor="@color/on_surface_variant" android:letterSpacing="0.05" android:layout_marginBottom="12dp"/>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/biometric_lock" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switch_biometric" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-                </LinearLayout>
-                <LinearLayout
-                    android:id="@+id/row_app_pin"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/app_pin_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <TextView android:id="@+id/tv_app_pin_status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/app_pin_status_off" android:textSize="13sp" android:textColor="@color/on_surface_variant" android:layout_marginEnd="4dp"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
-                </LinearLayout>
-                <LinearLayout
-                    android:id="@+id/row_lock_now"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/lock_now_label" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
-                </LinearLayout>
-                <LinearLayout
-                    android:id="@+id/row_backup_export"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/backup_export_row" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
-                </LinearLayout>
-                <LinearLayout
-                    android:id="@+id/row_backup_restore"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/backup_restore_row" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
-                </LinearLayout>
-                <LinearLayout
-                    android:id="@+id/row_device_environment"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/device_env_row_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <TextView android:id="@+id/tv_device_environment_status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/device_env_status_normal" android:textSize="13sp" android:textColor="@color/on_surface_variant" android:layout_marginEnd="4dp"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant" android:importantForAccessibility="no"/>
-                </LinearLayout>
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:layout_marginBottom="4dp"
-                    android:text="@string/connected_services_group"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/on_surface_variant" />
-                <LinearLayout android:id="@+id/row_bank_link" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/bank_link_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant"/>
-                </LinearLayout>
-                <LinearLayout android:id="@+id/row_nearby_atms" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/nearby_places_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant"/>
-                </LinearLayout>
-                <LinearLayout android:id="@+id/row_crypto_wallet" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/crypto_wallet_title" android:textSize="15sp" android:textColor="@color/on_surface"/>
-                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right" app:tint="@color/on_surface_variant"/>
-                </LinearLayout>
-            </LinearLayout>
-        </androidx.cardview.widget.CardView>
+            android:background="@drawable/bg_canva_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:minHeight="62dp"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
 
-        <!-- Sign out -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_sign_out"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:text="@string/sign_out"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            android:textColor="@color/error"
-            app:backgroundTint="#1AFFB4AB"
-            app:strokeColor="@color/error"
-            app:strokeWidth="1dp"
-            app:cornerRadius="26dp"
-            android:layout_marginTop="8dp"/>
+            <TextView
+                android:id="@+id/tv_more_settings_title"
+                style="@style/TextAppearance.Financier.CardTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:text="@string/profile_more_settings"
+                app:layout_constraintBottom_toTopOf="@id/tv_more_settings_sub"
+                app:layout_constraintEnd_toStartOf="@id/tv_app_version"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintVertical_chainStyle="packed" />
+
+            <TextView
+                android:id="@+id/tv_more_settings_sub"
+                style="@style/TextAppearance.Financier.BodyMeta"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/profile_more_settings_sub"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/tv_app_version"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tv_more_settings_title" />
+
+            <TextView
+                android:id="@+id/tv_app_version"
+                style="@style/TextAppearance.Financier.BodyMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="6dp"
+                android:text="@string/profile_app_version"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/iv_more_chevron"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <ImageView
+                android:id="@+id/iv_more_chevron"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:tint="@color/on_surface_variant" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

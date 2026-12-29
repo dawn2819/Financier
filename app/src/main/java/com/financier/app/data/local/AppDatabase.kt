@@ -451,28 +451,30 @@ abstract class AppDatabase : RoomDatabase() {
             val appContext = context.applicationContext
             return INSTANCE ?: synchronized(this) {
                 INSTANCE?.let { return it }
-                val activePassphrase = DatabaseRekeyCoordinator.resolvePassphraseAndMigrateIfNeeded(
-                    context = appContext,
-                    dbName = DATABASE_NAME,
-                    targetVersion = 10,
-                    legacyPassphrase = buildLegacyPassphrase(appContext),
-                    schemaUpgradeAction = { pass ->
-                        migrateSchemaWithPassphrase(appContext, pass)
-                    }
-                )
-                val instance = buildRoomInstance(appContext, activePassphrase, allowCreate = true)
-                try {
-                    instance.openHelper.writableDatabase
-                } catch (e: Exception) {
-                    runCatching { instance.close() }
-                    if (e is DatabaseKeyException) throw e
-                    throw DatabaseKeyException(
-                        "Existing encrypted database failed verification with Keystore-wrapped key.",
-                        e
+                com.financier.app.common.ScreenPerfTracker.traceSection("AppDatabase.getDatabase") {
+                    val activePassphrase = DatabaseRekeyCoordinator.resolvePassphraseAndMigrateIfNeeded(
+                        context = appContext,
+                        dbName = DATABASE_NAME,
+                        targetVersion = 10,
+                        legacyPassphrase = buildLegacyPassphrase(appContext),
+                        schemaUpgradeAction = { pass ->
+                            migrateSchemaWithPassphrase(appContext, pass)
+                        }
                     )
+                    val instance = buildRoomInstance(appContext, activePassphrase, allowCreate = true)
+                    try {
+                        instance.openHelper.writableDatabase
+                    } catch (e: Exception) {
+                        runCatching { instance.close() }
+                        if (e is DatabaseKeyException) throw e
+                        throw DatabaseKeyException(
+                            "Existing encrypted database failed verification with Keystore-wrapped key.",
+                            e
+                        )
+                    }
+                    INSTANCE = instance
+                    instance
                 }
-                INSTANCE = instance
-                instance
             }
         }
 

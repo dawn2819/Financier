@@ -16,6 +16,7 @@ import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.financier.app.R
 import com.financier.app.common.CardAccountSanitizer
+import com.financier.app.common.CurrencyFormatter
 import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.data.local.entity.FinancialAccountEntity
@@ -37,7 +38,10 @@ class ManageAccountsFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val userId = SessionManager.getUserId(requireContext())
-        viewModel = ViewModelProvider(this, ManageAccountsViewModel.Factory(requireContext(), userId))[ManageAccountsViewModel::class.java]
+        viewModel = ViewModelProvider(
+            this,
+            ManageAccountsViewModel.Factory(requireContext(), userId)
+        )[ManageAccountsViewModel::class.java]
 
         setupRecyclerView()
 
@@ -45,17 +49,35 @@ class ManageAccountsFragment : Fragment() {
             findNavController().popBackStack()
         }
 
-        binding.fabAddAccount.setOnClickListener {
+        binding.btnAddAccount.setOnClickListener {
             AddAccountDialog { name, type, currency, cardLast4, isLinked, walletType ->
                 val colors = listOf("#9A4771", "#E9789A", "#659CEB", "#E7A14B", "#42AEB8", "#9B78D4")
-                val color = colors.random()
-                viewModel.addAccount(name, type, currency, color, cardLast4, isLinked, walletType)
+                viewModel.addAccount(name, type, currency, colors.random(), cardLast4, isLinked, walletType)
             }.show(parentFragmentManager, "add_account")
         }
 
         viewModel.accounts.observe(viewLifecycleOwner) { accounts ->
-            adapter.submitList(accounts)
-            binding.tvEmpty.visibility = if (accounts.isEmpty()) View.VISIBLE else View.GONE
+            viewModel.refreshSummary(accounts)
+        }
+
+        viewModel.summaryState.observe(viewLifecycleOwner) { summary ->
+            adapter.submitList(summary.items)
+            binding.tvEmpty.visibility = if (summary.items.isEmpty()) View.VISIBLE else View.GONE
+            binding.rvAccounts.visibility = if (summary.items.isEmpty()) View.GONE else View.VISIBLE
+            binding.tvTotalAccountsBalance.text =
+                CurrencyFormatter.format(summary.totalConverted, summary.displayCurrency)
+            binding.tvAccountsSummary.text = getString(
+                R.string.accounts_hero_summary,
+                summary.items.size,
+                summary.displayCurrency
+            )
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::viewModel.isInitialized) {
+            viewModel.refreshSummary()
         }
     }
 
@@ -65,7 +87,7 @@ class ManageAccountsFragment : Fragment() {
                 val ctx = requireContext()
                 ScreenSecurityHelper.showSecure(
                     MaterialAlertDialogBuilder(ctx)
-                        .setTitle("Xóa / Lưu trữ tài khoản")
+                        .setTitle(R.string.account_delete_title)
                         .setMessage(getString(R.string.account_delete_message_safe, account.name))
                         .setPositiveButton(R.string.continue_action) { _, _ ->
                             viewModel.deleteOrArchiveAccount(account) { outcome ->
@@ -94,6 +116,10 @@ class ManageAccountsFragment : Fragment() {
 
     private fun showEditBankCardDialog(account: FinancialAccountEntity) {
         val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val hPad = (20 * density).toInt()
+        val topPad = (8 * density).toInt()
+        val bottomPad = (4 * density).toInt()
         val etLast4 = EditText(ctx).apply {
             hint = getString(R.string.account_last4_hint)
             inputType = InputType.TYPE_CLASS_NUMBER
@@ -107,7 +133,7 @@ class ManageAccountsFragment : Fragment() {
         }
         val layout = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(56, 20, 56, 12)
+            setPadding(hPad, topPad, hPad, bottomPad)
             addView(etLast4)
             addView(cbLinked)
         }
@@ -122,7 +148,7 @@ class ManageAccountsFragment : Fragment() {
             dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val rawLast4 = etLast4.text?.toString()?.trim().orEmpty()
                 if (!CardAccountSanitizer.isValidOptionalLast4(rawLast4)) {
-                    Toast.makeText(ctx, "Chỉ nhập tối đa 4 số cuối", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, R.string.card_last4_max_error, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 viewModel.updateAccountBankSettings(
@@ -136,5 +162,8 @@ class ManageAccountsFragment : Fragment() {
         dialog.show()
     }
 
-    override fun onDestroyView() { super.onDestroyView(); _binding = null }
+    override fun onDestroyView() {
+        super.onDestroyView()
+        _binding = null
+    }
 }

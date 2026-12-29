@@ -1,347 +1,390 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/background">
+    android:layout_height="match_parent">
 
-    <com.google.android.material.appbar.AppBarLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="0dp"
+        android:layout_height="?attr/actionBarSize"
         android:background="@color/surface"
-        app:elevation="1dp">
-
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar"
-            android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            app:navigationIcon="@drawable/ic_arrow_back"
-            app:navigationIconTint="@color/on_surface"
-            app:title="Nhận tiền &amp; QR Code"
-            app:titleTextColor="@color/on_surface"
-            app:titleTextAppearance="@style/TextAppearance.Material3.TitleMedium" />
-    </com.google.android.material.appbar.AppBarLayout>
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:navigationIcon="@drawable/ic_chevron_left"
+        app:navigationIconTint="@color/on_surface"
+        app:title="Nhận tiền &amp; QR Code"
+        app:titleTextAppearance="@style/TextAppearance.Financier.SectionTitle"
+        app:titleTextColor="@color/on_surface" />
 
     <androidx.core.widget.NestedScrollView
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:fillViewport="true"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+        android:scrollbars="none"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/toolbar">
 
-        <LinearLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
             android:paddingHorizontal="20dp"
             android:paddingTop="16dp"
             android:paddingBottom="48dp">
 
             <!-- Main QR Card -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
+            <View
+                android:id="@+id/bg_qr_card"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:background="@drawable/bg_canva_card"
+                app:layout_constraintBottom_toBottomOf="@id/space_qr_bottom"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <!-- Untinted full-color Sakura wallet emblem (fixed from tinted blob) -->
+            <ImageView
+                android:id="@+id/iv_receive_emblem"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="20dp"
+                android:layout_marginTop="20dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_launcher_foreground"
+                app:layout_constraintStart_toStartOf="@id/bg_qr_card"
+                app:layout_constraintTop_toTopOf="@id/bg_qr_card" />
+
+            <TextView
+                android:id="@+id/tv_receive_brand"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="24dp"
-                app:cardElevation="3dp"
-                app:strokeColor="@color/outline_variant"
-                app:strokeWidth="1dp">
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="8dp"
+                android:fontFamily="@font/montserrat"
+                android:letterSpacing="0.08"
+                android:text="FINANCIER PAY"
+                android:textColor="@color/primary"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                app:layout_constraintEnd_toStartOf="@id/tv_username_badge"
+                app:layout_constraintStart_toEndOf="@id/iv_receive_emblem"
+                app:layout_constraintTop_toTopOf="@id/iv_receive_emblem" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_horizontal"
-                    android:orientation="vertical"
-                    android:padding="20dp">
+            <TextView
+                android:id="@+id/tv_display_name"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="8dp"
+                android:ellipsize="end"
+                android:fontFamily="@font/montserrat"
+                android:maxLines="1"
+                android:text="Tên người nhận"
+                android:textColor="@color/on_surface"
+                android:textSize="17sp"
+                android:textStyle="bold"
+                app:layout_constraintEnd_toStartOf="@id/tv_username_badge"
+                app:layout_constraintStart_toEndOf="@id/iv_receive_emblem"
+                app:layout_constraintTop_toBottomOf="@id/tv_receive_brand" />
 
-                    <!-- Header with Badge -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+            <TextView
+                android:id="@+id/tv_username_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="20dp"
+                android:background="@drawable/bg_canva_pill_rose"
+                android:fontFamily="@font/montserrat"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="4dp"
+                android:text="\@username"
+                android:textColor="@color/primary"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                app:layout_constraintBottom_toBottomOf="@id/iv_receive_emblem"
+                app:layout_constraintEnd_toEndOf="@id/bg_qr_card"
+                app:layout_constraintTop_toTopOf="@id/iv_receive_emblem" />
 
-                        <ImageView
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            android:src="@drawable/ic_launcher_foreground"
-                            app:tint="@color/primary" />
+            <View
+                android:id="@+id/div_qr_header"
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_marginHorizontal="20dp"
+                android:layout_marginTop="14dp"
+                android:background="@color/outline_variant"
+                app:layout_constraintEnd_toEndOf="@id/bg_qr_card"
+                app:layout_constraintStart_toStartOf="@id/bg_qr_card"
+                app:layout_constraintTop_toBottomOf="@id/iv_receive_emblem" />
 
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
+            <ImageView
+                android:id="@+id/iv_qr_code"
+                android:layout_width="240dp"
+                android:layout_height="240dp"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_canva_card"
+                android:contentDescription="Mã QR nhận tiền"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                app:layout_constraintEnd_toEndOf="@id/bg_qr_card"
+                app:layout_constraintStart_toStartOf="@id/bg_qr_card"
+                app:layout_constraintTop_toBottomOf="@id/div_qr_header" />
 
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="FINANCIER PAY"
-                                android:textColor="@color/primary"
-                                android:textSize="12sp"
-                                android:textStyle="bold"
-                                android:letterSpacing="0.08" />
+            <TextView
+                android:id="@+id/tv_qr_amount_display"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:layout_marginTop="12dp"
+                android:fontFamily="@font/montserrat"
+                android:gravity="center"
+                android:text="Số tiền bất kỳ"
+                android:textColor="@color/primary"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                app:layout_constraintEnd_toEndOf="@id/bg_qr_card"
+                app:layout_constraintStart_toStartOf="@id/bg_qr_card"
+                app:layout_constraintTop_toBottomOf="@id/iv_qr_code" />
 
-                            <TextView
-                                android:id="@+id/tv_display_name"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Tên người nhận"
-                                android:textColor="@color/on_surface"
-                                android:textSize="17sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
+            <TextView
+                android:id="@+id/tv_account_info"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:text="Ví chính · Tài khoản số: FN-2024"
+                android:textColor="@color/on_surface_variant"
+                android:textSize="12sp"
+                app:layout_constraintEnd_toEndOf="@id/bg_qr_card"
+                app:layout_constraintStart_toStartOf="@id/bg_qr_card"
+                app:layout_constraintTop_toBottomOf="@id/tv_qr_amount_display" />
 
-                        <TextView
-                            android:id="@+id/tv_username_badge"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_badge"
-                            android:paddingHorizontal="10dp"
-                            android:paddingVertical="4dp"
-                            android:text="\@username"
-                            android:textColor="@color/primary"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
+            <TextView
+                android:id="@+id/tv_qr_hint"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:text="Quét bằng camera hoặc app Financier để chuyển khoản ngay"
+                android:textColor="@color/on_surface_variant"
+                android:textSize="11sp"
+                app:layout_constraintEnd_toEndOf="@id/bg_qr_card"
+                app:layout_constraintStart_toStartOf="@id/bg_qr_card"
+                app:layout_constraintTop_toBottomOf="@id/tv_account_info" />
 
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginVertical="14dp"
-                        android:background="@color/outline_variant" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_copy_info"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_marginStart="20dp"
+                android:layout_marginTop="16dp"
+                android:layout_marginEnd="6dp"
+                android:fontFamily="@font/montserrat"
+                android:text="Sao chép"
+                android:textColor="@color/primary"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/primary_container"
+                app:cornerRadius="23dp"
+                app:layout_constraintEnd_toStartOf="@id/btn_share_qr"
+                app:layout_constraintStart_toStartOf="@id/bg_qr_card"
+                app:layout_constraintTop_toBottomOf="@id/tv_qr_hint" />
 
-                    <!-- QR Code Frame -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="250dp"
-                        android:layout_height="250dp"
-                        app:cardBackgroundColor="@android:color/white"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="0dp"
-                        app:strokeColor="@color/outline_variant"
-                        app:strokeWidth="1.5dp">
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_share_qr"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_marginStart="6dp"
+                android:layout_marginTop="16dp"
+                android:layout_marginEnd="20dp"
+                android:fontFamily="@font/montserrat"
+                android:text="Chia sẻ"
+                android:textColor="@color/on_primary"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/primary"
+                app:cornerRadius="23dp"
+                app:layout_constraintEnd_toEndOf="@id/bg_qr_card"
+                app:layout_constraintStart_toEndOf="@id/btn_copy_info"
+                app:layout_constraintTop_toBottomOf="@id/tv_qr_hint" />
 
-                        <ImageView
-                            android:id="@+id/iv_qr_code"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:layout_gravity="center"
-                            android:padding="12dp"
-                            android:scaleType="fitCenter"
-                            android:contentDescription="Mã QR nhận tiền" />
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <TextView
-                        android:id="@+id/tv_qr_amount_display"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:text="Số tiền bất kỳ"
-                        android:textColor="@color/primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tv_account_info"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Ví chính · Tài khoản số: FN-2024"
-                        android:textColor="@color/on_surface_variant"
-                        android:textSize="12sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Quét bằng camera hoặc app Financier để chuyển khoản ngay"
-                        android:textColor="@color/on_surface_variant"
-                        android:textSize="11sp" />
-
-                    <!-- Quick Action Buttons inside Card -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:gravity="center"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_copy_info"
-                            style="@style/Widget.Material3.Button.TonalButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="6dp"
-                            android:layout_weight="1"
-                            android:text="Sao chép"
-                            android:textSize="12sp"
-                            app:cornerRadius="12dp"
-                            app:icon="@drawable/ic_search"
-                            app:iconGravity="textStart"
-                            app:iconSize="16dp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_share_qr"
-                            style="@style/Widget.Material3.Button.TonalButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:layout_weight="1"
-                            android:text="Chia sẻ"
-                            android:textSize="12sp"
-                            app:cornerRadius="12dp"
-                            app:icon="@drawable/ic_arrow_back"
-                            app:iconGravity="textStart"
-                            app:iconSize="16dp" />
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+            <Space
+                android:id="@+id/space_qr_bottom"
+                android:layout_width="0dp"
+                android:layout_height="20dp"
+                app:layout_constraintStart_toStartOf="@id/bg_qr_card"
+                app:layout_constraintTop_toBottomOf="@id/btn_copy_info" />
 
             <!-- Custom Amount Option Card -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+            <View
+                android:id="@+id/bg_custom_amount"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
                 android:layout_marginTop="16dp"
-                app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/outline_variant"
-                app:strokeWidth="1dp">
+                android:background="@drawable/bg_canva_card"
+                app:layout_constraintBottom_toBottomOf="@id/space_custom_bottom"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/bg_qr_card" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+            <TextView
+                android:id="@+id/tv_custom_amount_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="16dp"
+                android:fontFamily="@font/montserrat"
+                android:text="Đặt số tiền nhận cụ thể"
+                android:textColor="@color/on_surface"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:layout_constraintEnd_toEndOf="@id/bg_custom_amount"
+                app:layout_constraintStart_toStartOf="@id/bg_custom_amount"
+                app:layout_constraintTop_toTopOf="@id/bg_custom_amount" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="💡 Đặt số tiền nhận cụ thể"
-                        android:textColor="@color/on_surface"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tv_custom_amount_sub"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="2dp"
+                android:text="Người quét sẽ được điền sẵn số tiền này để thanh toán nhanh chóng"
+                android:textColor="@color/on_surface_variant"
+                android:textSize="12sp"
+                app:layout_constraintEnd_toEndOf="@id/bg_custom_amount"
+                app:layout_constraintStart_toStartOf="@id/bg_custom_amount"
+                app:layout_constraintTop_toBottomOf="@id/tv_custom_amount_title" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="Người quét sẽ được điền sẵn số tiền này để thanh toán nhanh chóng"
-                        android:textColor="@color/on_surface_variant"
-                        android:textSize="12sp" />
+            <androidx.constraintlayout.helper.widget.Flow
+                android:id="@+id/flow_amount_chips"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="10dp"
+                app:constraint_referenced_ids="chip_50k,chip_100k,chip_200k,chip_500k,chip_clear"
+                app:flow_horizontalBias="0.0"
+                app:flow_horizontalGap="6dp"
+                app:flow_horizontalStyle="packed"
+                app:flow_verticalGap="6dp"
+                app:flow_wrapMode="chain"
+                app:layout_constraintEnd_toEndOf="@id/bg_custom_amount"
+                app:layout_constraintStart_toStartOf="@id/bg_custom_amount"
+                app:layout_constraintTop_toBottomOf="@id/tv_custom_amount_sub" />
 
-                    <!-- Quick amount chips -->
-                    <HorizontalScrollView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:scrollbars="none">
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/chip_50k"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="50.000 ₫"
+                android:textSize="11sp"
+                app:cornerRadius="18dp"
+                app:strokeColor="@color/canva_stroke" />
 
-                        <LinearLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal">
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/chip_100k"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="100.000 ₫"
+                android:textSize="11sp"
+                app:cornerRadius="18dp"
+                app:strokeColor="@color/canva_stroke" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/chip_50k"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:layout_marginEnd="6dp"
-                                android:paddingHorizontal="10dp"
-                                android:paddingVertical="0dp"
-                                android:text="50.000 ₫"
-                                android:textSize="11sp"
-                                app:cornerRadius="18dp" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/chip_200k"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="200.000 ₫"
+                android:textSize="11sp"
+                app:cornerRadius="18dp"
+                app:strokeColor="@color/canva_stroke" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/chip_100k"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:layout_marginEnd="6dp"
-                                android:paddingHorizontal="10dp"
-                                android:paddingVertical="0dp"
-                                android:text="100.000 ₫"
-                                android:textSize="11sp"
-                                app:cornerRadius="18dp" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/chip_500k"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="500.000 ₫"
+                android:textSize="11sp"
+                app:cornerRadius="18dp"
+                app:strokeColor="@color/canva_stroke" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/chip_200k"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:layout_marginEnd="6dp"
-                                android:paddingHorizontal="10dp"
-                                android:paddingVertical="0dp"
-                                android:text="200.000 ₫"
-                                android:textSize="11sp"
-                                app:cornerRadius="18dp" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/chip_clear"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:paddingHorizontal="10dp"
+                android:text="Xóa"
+                android:textColor="@color/error"
+                android:textSize="11sp" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/chip_500k"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:layout_marginEnd="6dp"
-                                android:paddingHorizontal="10dp"
-                                android:paddingVertical="0dp"
-                                android:text="500.000 ₫"
-                                android:textSize="11sp"
-                                app:cornerRadius="18dp" />
+            <androidx.appcompat.widget.AppCompatEditText
+                android:id="@+id/et_amount"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_canva_pill_surface"
+                android:hint="Nhập số tiền tùy chỉnh (VNĐ)"
+                android:inputType="number"
+                android:paddingHorizontal="14dp"
+                android:singleLine="true"
+                android:textColor="@color/on_surface"
+                android:textColorHint="@color/on_surface_variant"
+                android:textSize="14sp"
+                app:layout_constraintEnd_toEndOf="@id/bg_custom_amount"
+                app:layout_constraintStart_toStartOf="@id/bg_custom_amount"
+                app:layout_constraintTop_toBottomOf="@id/flow_amount_chips" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/chip_clear"
-                                style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:paddingHorizontal="8dp"
-                                android:paddingVertical="0dp"
-                                android:text="Xóa"
-                                android:textColor="@color/error"
-                                android:textSize="11sp" />
-                        </LinearLayout>
-                    </HorizontalScrollView>
+            <androidx.appcompat.widget.AppCompatEditText
+                android:id="@+id/et_message"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_canva_pill_surface"
+                android:hint="Nội dung chuyển khoản (tùy chọn)"
+                android:inputType="text"
+                android:paddingHorizontal="14dp"
+                android:singleLine="true"
+                android:textColor="@color/on_surface"
+                android:textColorHint="@color/on_surface_variant"
+                android:textSize="14sp"
+                app:layout_constraintEnd_toEndOf="@id/bg_custom_amount"
+                app:layout_constraintStart_toStartOf="@id/bg_custom_amount"
+                app:layout_constraintTop_toBottomOf="@id/et_amount" />
 
-                    <!-- Amount input -->
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/til_amount"
-                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:hint="Nhập số tiền tùy chỉnh (VNĐ)">
+            <Space
+                android:id="@+id/space_custom_bottom"
+                android:layout_width="0dp"
+                android:layout_height="16dp"
+                app:layout_constraintStart_toStartOf="@id/bg_custom_amount"
+                app:layout_constraintTop_toBottomOf="@id/et_message" />
 
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/et_amount"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:inputType="number"
-                            android:singleLine="true" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <!-- Message input -->
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/til_message"
-                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:hint="Nội dung chuyển khoản (tùy chọn)">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/et_message"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:inputType="text"
-                            android:singleLine="true" />
-                    </com.google.android.material.textfield.TextInputLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-        </LinearLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
     </androidx.core.widget.NestedScrollView>
 
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

@@ -8,7 +8,9 @@ import android.widget.TextView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.financier.app.R
 import com.financier.app.common.AppAudio
@@ -48,9 +50,10 @@ class FinancialNewsFeedFragment : Fragment() {
 
     private fun setupRecyclerView() {
         newsAdapter = NewsAdapter { item ->
-            AppAudio.playClick(requireContext())
+            val ctx = context ?: return@NewsAdapter
+            AppAudio.playClick(ctx)
             ArticleReaderActivity.open(
-                context = requireContext(),
+                context = ctx,
                 url = item.link,
                 title = item.title,
                 source = item.source
@@ -70,22 +73,28 @@ class FinancialNewsFeedFragment : Fragment() {
     }
 
     private fun loadNews(forceRefresh: Boolean) {
-        if (!binding.swipeRefresh.isRefreshing) {
-            binding.progressLoading.visibility = View.VISIBLE
+        val current = _binding ?: return
+        if (!current.swipeRefresh.isRefreshing) {
+            current.progressLoading.visibility = View.VISIBLE
         }
-        binding.tvEmptyNews.visibility = View.GONE
+        current.tvEmptyNews.visibility = View.GONE
 
-        lifecycleScope.launch {
+        val appCtx = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
             try {
-                val newsList = FinancialNewsManager.getNews(requireContext(), forceRefresh = forceRefresh)
+                val newsList = FinancialNewsManager.getNews(appCtx, forceRefresh = forceRefresh)
+                val b = _binding ?: return@launch
                 newsAdapter.submitList(newsList)
-
-                binding.tvEmptyNews.visibility = if (newsList.isEmpty()) View.VISIBLE else View.GONE
+                b.tvEmptyNews.visibility = if (newsList.isEmpty()) View.VISIBLE else View.GONE
             } catch (_: Exception) {
-                binding.tvEmptyNews.visibility = View.VISIBLE
+                val b = _binding ?: return@launch
+                b.tvEmptyNews.visibility = View.VISIBLE
             } finally {
-                binding.progressLoading.visibility = View.GONE
-                binding.swipeRefresh.isRefreshing = false
+                val b = _binding
+                if (b != null) {
+                    b.progressLoading.visibility = View.GONE
+                    b.swipeRefresh.isRefreshing = false
+                }
             }
         }
     }
@@ -97,15 +106,7 @@ class FinancialNewsFeedFragment : Fragment() {
 
     private class NewsAdapter(
         private val onItemClick: (NewsItem) -> Unit
-    ) : RecyclerView.Adapter<NewsAdapter.NewsViewHolder>() {
-
-        private val items = mutableListOf<NewsItem>()
-
-        fun submitList(newItems: List<NewsItem>) {
-            items.clear()
-            items.addAll(newItems)
-            notifyDataSetChanged()
-        }
+    ) : ListAdapter<NewsItem, NewsAdapter.NewsViewHolder>(DIFF) {
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): NewsViewHolder {
             val view = LayoutInflater.from(parent.context).inflate(R.layout.item_news_card, parent, false)
@@ -113,10 +114,15 @@ class FinancialNewsFeedFragment : Fragment() {
         }
 
         override fun onBindViewHolder(holder: NewsViewHolder, position: Int) {
-            holder.bind(items[position])
+            holder.bind(getItem(position))
         }
 
-        override fun getItemCount(): Int = items.size
+        companion object {
+            private val DIFF = object : DiffUtil.ItemCallback<NewsItem>() {
+                override fun areItemsTheSame(a: NewsItem, b: NewsItem) = a.link == b.link && a.title == b.title
+                override fun areContentsTheSame(a: NewsItem, b: NewsItem) = a == b
+            }
+        }
 
         class NewsViewHolder(
             itemView: View,

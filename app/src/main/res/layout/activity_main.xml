@@ -6,27 +6,39 @@
     android:layout_height="match_parent"
     android:background="@color/background">
 
-    <!-- NavHostFragment — nội dung từng tab -->
     <fragment
         android:id="@+id/nav_host_fragment"
         android:name="androidx.navigation.fragment.NavHostFragment"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:layout_marginBottom="@dimen/bottom_nav_height"
         app:defaultNavHost="true"
-        app:navGraph="@navigation/nav_graph"
-        android:layout_marginBottom="@dimen/bottom_nav_height"/>
+        app:navGraph="@navigation/nav_graph" />
 
-    <!-- Bottom Navigation -->
+    <View
+        android:id="@+id/bottom_nav_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_gravity="bottom"
+        android:layout_marginBottom="@dimen/bottom_nav_height"
+        android:background="@color/outline_variant" />
+
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottom_nav"
+        style="@style/BottomNav"
         android:layout_width="match_parent"
         android:layout_height="@dimen/bottom_nav_height"
         android:layout_gravity="bottom"
         android:background="@color/surface"
+        android:elevation="0dp"
+        app:elevation="0dp"
+        app:itemActiveIndicatorStyle="@style/CanvaNavActiveIndicator"
+        app:itemIconSize="22dp"
         app:itemIconTint="@color/nav_item_color"
+        app:itemPaddingBottom="8dp"
+        app:itemPaddingTop="8dp"
         app:itemTextColor="@color/nav_item_color"
         app:labelVisibilityMode="labeled"
-        app:menu="@menu/bottom_nav_menu"
-        android:elevation="8dp"/>
+        app:menu="@menu/bottom_nav_menu" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

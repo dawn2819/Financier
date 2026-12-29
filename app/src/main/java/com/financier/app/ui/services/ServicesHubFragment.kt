@@ -3,14 +3,23 @@ package com.financier.app.ui.services
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Typeface
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
@@ -20,12 +29,8 @@ import com.financier.app.common.CurrencyFormatter
 import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.data.local.AppDatabase
-import com.financier.app.data.local.entity.FinancialAccountEntity
-import com.financier.app.data.news.FinancialNewsManager
-import com.financier.app.data.news.NewsItem
 import com.financier.app.databinding.FragmentServicesHubBinding
-import com.financier.app.ui.news.ArticleReaderActivity
-import com.financier.app.widget.FinanceWidgetProvider
+import com.financier.app.databinding.LayoutServicesEnterpriseSectionBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,9 +39,7 @@ class ServicesHubFragment : Fragment() {
 
     private var _binding: FragmentServicesHubBinding? = null
     private val binding get() = _binding!!
-
-    private var currentNewsItem: NewsItem? = null
-    private var userAccounts = listOf<FinancialAccountEntity>()
+    private var enterpriseBinding: LayoutServicesEnterpriseSectionBinding? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -50,15 +53,13 @@ class ServicesHubFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        loadUserAccounts()
-        loadFinancialNews()
-        setupQuickActions()
+        binding.btnBackServices.setOnClickListener {
+            findNavController().popBackStack()
+        }
+
+        bindServiceCards()
+        setupRows()
         setupEnterpriseSection()
-        setupPopularServices()
-        setupLivingBills()
-        setupFinancialServices()
-        setupGamification()
-        setupSearchFilter()
     }
 
     override fun onResume() {
@@ -66,184 +67,77 @@ class ServicesHubFragment : Fragment() {
         setupEnterpriseSection()
     }
 
-    private fun loadUserAccounts() {
-        val userId = SessionManager.getUserId(requireContext())
-        lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(requireContext())
-            val accounts = db.financialAccountDao().getAccountsByUserSync(userId)
-            withContext(Dispatchers.Main) {
-                userAccounts = accounts
+    private fun bindServiceCards() {
+        setTwoLineCardText(binding.itemServiceP2p, R.string.services_send_money, R.string.services_row_send_sub)
+        setTwoLineCardText(binding.btnQuickMyQr, R.string.services_receive_money, R.string.services_row_receive_sub)
+        setTwoLineCardText(binding.btnViewAllBills, R.string.services_pay_bills, R.string.services_row_bills_sub)
+        setTwoLineCardText(binding.btnQuickScanQr, R.string.services_scan_qr, R.string.services_row_qr_sub)
+        setTwoLineCardText(binding.itemServiceBankLink, R.string.services_bank_links, R.string.services_row_bank_sub)
+        setTwoLineCardText(binding.itemServiceNearby, R.string.services_nearby_atms, R.string.services_row_nearby_sub)
+        setTwoLineCardText(binding.btnViewAllNews, R.string.services_financial_news, R.string.services_row_news_sub)
+        setTwoLineCardText(binding.itemServiceCrypto, R.string.services_crypto_wallet, R.string.services_row_crypto_sub)
+        setTwoLineCardText(binding.btnOpenEntertainment, R.string.services_entertainment, R.string.services_row_games_sub)
+    }
+
+    private fun setTwoLineCardText(
+        target: TextView,
+        @StringRes titleRes: Int,
+        @StringRes subtitleRes: Int
+    ) {
+        val ctx = target.context
+        val title = ctx.getString(titleRes)
+        val subtitle = ctx.getString(subtitleRes)
+        val titleColor = ContextCompat.getColor(ctx, R.color.on_surface)
+        val subColor = ContextCompat.getColor(ctx, R.color.on_surface_variant)
+        val montserratBold = ResourcesCompat.getFont(ctx, R.font.montserrat_bold)
+        val interRegular = ResourcesCompat.getFont(ctx, R.font.inter_regular)
+
+        val builder = SpannableStringBuilder()
+        builder.append(title)
+        if (montserratBold != null) {
+            builder.setSpan(TypefaceSpan(montserratBold), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        } else {
+            builder.setSpan(StyleSpan(Typeface.BOLD), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        builder.setSpan(AbsoluteSizeSpan(15, true), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        builder.setSpan(ForegroundColorSpan(titleColor), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+        if (subtitle.isNotBlank() && subtitle != title) {
+            val start = builder.length
+            builder.append("\n").append(subtitle)
+            if (interRegular != null) {
+                builder.setSpan(TypefaceSpan(interRegular), start, builder.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
+            builder.setSpan(AbsoluteSizeSpan(12, true), start, builder.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            builder.setSpan(ForegroundColorSpan(subColor), start, builder.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
+        target.text = builder
     }
 
-    private fun loadFinancialNews(forceRefresh: Boolean = false) {
-        lifecycleScope.launch {
-            if (forceRefresh) {
-                binding.tvNewsTitle.text = "Đang cập nhật bản tin 8:00 AM..."
-            }
-            val newsList = FinancialNewsManager.getNews(requireContext(), forceRefresh)
-            val topNews = newsList.firstOrNull() ?: FinancialNewsManager.getCachedHeadlineSync(requireContext())
-            currentNewsItem = topNews
-
-            binding.tvNewsBadge.text = "8:00 AM · ${topNews.source.uppercase()}"
-            binding.tvNewsTitle.text = topNews.title
-            binding.tvNewsDescription.text = topNews.description
-
-            if (forceRefresh) {
-                Toast.makeText(requireContext(), "Đã cập nhật bản tin mới nhất từ ${topNews.source}", Toast.LENGTH_SHORT).show()
-                FinanceWidgetProvider.updateAll(requireContext())
-            }
-        }
-    }
-
-    private fun setupQuickActions() {
-        // Quick transfer
-        binding.btnQuickTransfer.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            P2PTransferBottomSheet.newInstance().show(childFragmentManager, P2PTransferBottomSheet.TAG)
-        }
-
-        // Quick scan QR
-        binding.btnQuickScanQr.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            findNavController().navigate(R.id.action_services_to_qr)
-        }
-
-        // Quick Receive Money & My QR (Dedicated page)
-        binding.btnQuickMyQr.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            findNavController().navigate(R.id.action_services_to_receive_money)
-        }
-
-        // Quick history
-        binding.btnQuickHistory.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            findNavController().navigate(R.id.action_services_to_transactions)
-        }
-
-        // Refresh News
-        binding.btnRefreshNews.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            loadFinancialNews(forceRefresh = true)
-        }
-
-        // Read article web
-        binding.btnReadArticleWeb.setOnClickListener {
-            val news = currentNewsItem ?: return@setOnClickListener
-            AppAudio.playClick(requireContext())
-            ArticleReaderActivity.open(
-                context = requireContext(),
-                url = news.link,
-                title = news.title,
-                source = news.source
-            )
-        }
-
-        // View all news feed
-        binding.btnViewAllNews.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            findNavController().navigate(R.id.action_services_to_news_feed)
-        }
-
-        // News card click -> direct web article reader
-        binding.cardFinancialNews.setOnClickListener {
-            val news = currentNewsItem ?: return@setOnClickListener
-            AppAudio.playClick(requireContext())
-            ArticleReaderActivity.open(
-                context = requireContext(),
-                url = news.link,
-                title = news.title,
-                source = news.source
-            )
-        }
-    }
-
-    private fun setupEnterpriseSection() {
-        val isEnterpriseAdmin = SessionManager.isEnterpriseAdmin(requireContext())
-        binding.layoutEnterpriseSection.visibility = if (isEnterpriseAdmin) View.VISIBLE else View.GONE
-
-        if (!isEnterpriseAdmin) {
-            return
-        }
-
-        binding.btnCreateInvoice.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            CreateInvoiceBottomSheet.newInstance().show(childFragmentManager, CreateInvoiceBottomSheet.TAG)
-        }
-
-        binding.btnViewInvoices.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            showInvoiceListDialog()
-        }
-
-        updateInvoiceBadge()
-    }
-
-    private fun updateInvoiceBadge() {
-        val ctx = requireContext()
-        val userId = SessionManager.getUserId(ctx)
-        if (!SessionManager.isEnterpriseAdmin(ctx) || userId <= 0L) return
-        lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(ctx)
-            val count = db.invoiceDao().getInvoicesByCreatorSync(userId).size
-            withContext(Dispatchers.Main) {
-                if (_binding != null) {
-                    binding.tvInvoiceCountBadge.text = "$count hóa đơn"
-                }
-            }
-        }
-    }
-
-    private fun showInvoiceListDialog() {
-        val ctx = requireContext()
-        val userId = SessionManager.getUserId(ctx)
-        if (!SessionManager.isEnterpriseAdmin(ctx) || userId <= 0L) return
-        lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(ctx)
-            val invoices = db.invoiceDao().getInvoicesByCreatorSync(userId)
-
-            withContext(Dispatchers.Main) {
-                if (!isAdded) return@withContext
-                if (invoices.isEmpty()) {
-                    Toast.makeText(ctx, "Chưa có hóa đơn nào được tạo", Toast.LENGTH_SHORT).show()
-                    return@withContext
-                }
-
-                val items = invoices.map { inv ->
-                    val statusIcon = if (inv.status == "PAID") "✓ ĐÃ THANH TOÁN" else "⏳ CHƯA THANH TOÁN"
-                    val formatted = CurrencyFormatter.format(inv.amount, "VND")
-                    "[${inv.billCode}] ${inv.title}\n• $formatted · Khách: @${inv.targetUsername}\n• Trạng thái: $statusIcon"
-                }.toTypedArray()
-
-                ScreenSecurityHelper.showSecure(
-                    AlertDialog.Builder(ctx)
-                        .setTitle("📋 Danh sách Hóa đơn Doanh nghiệp (Demo)")
-                        .setItems(items) { _, which ->
-                            val selected = invoices[which]
-                            val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            val clip = ClipData.newPlainText("BillCode", selected.billCode)
-                            clipboard?.setPrimaryClip(clip)
-                            Toast.makeText(ctx, "Đã sao chép mã: ${selected.billCode}", Toast.LENGTH_SHORT).show()
-                        }
-                        .setPositiveButton("Tạo mới") { _, _ ->
-                            CreateInvoiceBottomSheet.newInstance().show(childFragmentManager, CreateInvoiceBottomSheet.TAG)
-                        }
-                        .setNegativeButton("Đóng", null)
-                )
-            }
-        }
-    }
-
-    private fun setupPopularServices() {
+    private fun setupRows() {
         binding.itemServiceP2p.setOnClickListener {
             AppAudio.playClick(requireContext())
             P2PTransferBottomSheet.newInstance().show(childFragmentManager, P2PTransferBottomSheet.TAG)
         }
 
-        binding.itemServiceCrypto.setOnClickListener {
+        binding.btnQuickMyQr.setOnClickListener {
             AppAudio.playClick(requireContext())
-            findNavController().navigate(R.id.action_services_to_crypto)
+            findNavController().navigate(R.id.action_services_to_receive_money)
+        }
+
+        binding.btnViewAllBills.setOnClickListener {
+            AppAudio.playClick(requireContext())
+            findNavController().navigate(R.id.action_services_to_bills_hub)
+        }
+
+        binding.btnQuickScanQr.setOnClickListener {
+            AppAudio.playClick(requireContext())
+            findNavController().navigate(R.id.action_services_to_qr)
+        }
+
+        binding.itemServiceBankLink.setOnClickListener {
+            AppAudio.playClick(requireContext())
+            findNavController().navigate(R.id.action_services_to_bank_link)
         }
 
         binding.itemServiceNearby.setOnClickListener {
@@ -251,142 +145,110 @@ class ServicesHubFragment : Fragment() {
             findNavController().navigate(R.id.action_services_to_nearby)
         }
 
-        binding.itemServiceBudget.setOnClickListener {
+        binding.btnViewAllNews.setOnClickListener {
             AppAudio.playClick(requireContext())
-            findNavController().navigate(R.id.action_services_to_budget)
+            findNavController().navigate(R.id.action_services_to_news_feed)
         }
-    }
 
-    private fun setupLivingBills() {
-        // Open dedicated Bills Hub Page
-        binding.btnViewAllBills.setOnClickListener {
+        binding.itemServiceCrypto.setOnClickListener {
             AppAudio.playClick(requireContext())
-            findNavController().navigate(R.id.action_services_to_bills_hub)
+            findNavController().navigate(R.id.action_services_to_crypto)
         }
 
-        // Each category tile opens BillsHub directly
-        val billTiles = listOf(
-            binding.itemBillElectric,
-            binding.itemBillWater,
-            binding.itemBillRent,
-            binding.itemBillInternet,
-            binding.itemPhoneTopup,
-            binding.itemBillEducation,
-            binding.itemBillShopping,
-            binding.itemBillTransport
-        )
-
-        for (tile in billTiles) {
-            tile.setOnClickListener {
-                AppAudio.playClick(requireContext())
-                findNavController().navigate(R.id.action_services_to_bills_hub)
-            }
-        }
-    }
-
-    private fun setupFinancialServices() {
-        binding.cardServiceLoan.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            AlertDialog.Builder(requireContext())
-                .setTitle("💳 Ví Trả Sau Financier PayLater")
-                .setMessage(
-                    "• Hạn mức khả dụng: 20.000.000 ₫\n" +
-                    "• Lãi suất: 0% trong 45 ngày đầu\n" +
-                    "• Miễn phí thường niên\n" +
-                    "• Thanh toán hóa đơn, mua sắm trước - trả sau linh hoạt."
-                )
-                .setPositiveButton("Kích hoạt ngay") { _, _ ->
-                    AppAudio.playClick(requireContext())
-                    Toast.makeText(requireContext(), "Kích hoạt Ví Trả Sau thành công! Hạn mức 20.000.000 ₫ đã sẵn sàng.", Toast.LENGTH_LONG).show()
-                }
-                .setNegativeButton("Đóng", null)
-                .show()
-        }
-
-        binding.cardServiceSavings.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            AlertDialog.Builder(requireContext())
-                .setTitle("📈 Tiết Kiệm Tích Lũy Financier")
-                .setMessage(
-                    "• Lãi suất sinh lời: 6.5% / năm\n" +
-                    "• Trả lãi tự động vào tài khoản mỗi ngày lúc 8:00 AM\n" +
-                    "• Rút tiền gốc & lãi linh hoạt bất kỳ lúc nào không mất phí."
-                )
-                .setPositiveButton("Mở sổ tiết kiệm") { _, _ ->
-                    AppAudio.playClick(requireContext())
-                    Toast.makeText(requireContext(), "Đã đăng ký tài khoản sinh lời tự động!", Toast.LENGTH_LONG).show()
-                }
-                .setNegativeButton("Đóng", null)
-                .show()
-        }
-    }
-
-    private fun setupGamification() {
-        // Open dedicated Entertainment & Gamification Page
         binding.btnOpenEntertainment.setOnClickListener {
             AppAudio.playClick(requireContext())
             findNavController().navigate(R.id.action_services_to_entertainment_hub)
         }
-
-        binding.cardGameWheel.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            findNavController().navigate(R.id.action_services_to_entertainment_hub)
-        }
-
-        binding.cardGameTarot.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            findNavController().navigate(R.id.action_services_to_entertainment_hub)
-        }
-
-        binding.cardGameCheckin.setOnClickListener {
-            AppAudio.playClick(requireContext())
-            findNavController().navigate(R.id.action_services_to_entertainment_hub)
-        }
     }
 
-    private fun setupSearchFilter() {
-        binding.etSearchServices.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                val q = s?.toString()?.trim()?.lowercase().orEmpty()
-                filterTiles(q)
+    private fun setupEnterpriseSection() {
+        val ctx = context ?: return
+        val isEnterpriseAdmin = SessionManager.isEnterpriseAdmin(ctx)
+        if (!isEnterpriseAdmin) {
+            enterpriseBinding?.root?.visibility = View.GONE
+            return
+        }
+
+        val enterprise = enterpriseBinding ?: LayoutServicesEnterpriseSectionBinding.bind(
+            binding.stubEnterpriseSection.inflate()
+        ).also { created ->
+            enterpriseBinding = created
+            created.btnCreateInvoice.setOnClickListener {
+                val clickCtx = context ?: return@setOnClickListener
+                AppAudio.playClick(clickCtx)
+                CreateInvoiceBottomSheet.newInstance().show(childFragmentManager, CreateInvoiceBottomSheet.TAG)
             }
-        })
+            created.btnViewInvoices.setOnClickListener {
+                val clickCtx = context ?: return@setOnClickListener
+                AppAudio.playClick(clickCtx)
+                showInvoiceListDialog()
+            }
+        }
+        enterprise.root.visibility = View.VISIBLE
+        updateInvoiceBadge()
     }
 
-    private fun filterTiles(query: String) {
-        val matchesP2p = query.isEmpty() || "chuyen tien transfer p2p".contains(query)
-        val matchesCrypto = query.isEmpty() || "crypto vi tien ao bitcoin web3".contains(query)
-        val matchesNearby = query.isEmpty() || "atm dia chi chi nhanh ngan hang".contains(query)
-        val matchesBudget = query.isEmpty() || "ngan sach budget quan ly".contains(query)
+    private fun updateInvoiceBadge() {
+        val appCtx = requireContext().applicationContext
+        val userId = SessionManager.getUserId(appCtx)
+        if (!SessionManager.isEnterpriseAdmin(appCtx) || userId <= 0L) return
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            val db = AppDatabase.getDatabase(appCtx)
+            val count = db.invoiceDao().getInvoicesByCreatorSync(userId).size
+            withContext(Dispatchers.Main) {
+                if (!isAdded || _binding == null) return@withContext
+                enterpriseBinding?.tvInvoiceCountBadge?.text = "$count hóa đơn"
+            }
+        }
+    }
 
-        val matchesElectric = query.isEmpty() || "dien evn hoa don".contains(query)
-        val matchesWater = query.isEmpty() || "nuoc sinh hoat hoa don".contains(query)
-        val matchesRent = query.isEmpty() || "nha phong tro chung cu thue".contains(query)
-        val matchesInternet = query.isEmpty() || "internet truyen hinh wifi mang".contains(query)
-        val matchesPhone = query.isEmpty() || "dien thoai nap tien the cao topup".contains(query)
-        val matchesEdu = query.isEmpty() || "hoc phi dich vu cong".contains(query)
-        val matchesShop = query.isEmpty() || "di cho sieu thi mua sam shopping".contains(query)
-        val matchesTransport = query.isEmpty() || "xang xe di lai grab bike car".contains(query)
+    private fun showInvoiceListDialog() {
+        val appCtx = requireContext().applicationContext
+        val userId = SessionManager.getUserId(appCtx)
+        if (!SessionManager.isEnterpriseAdmin(appCtx) || userId <= 0L) return
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            val db = AppDatabase.getDatabase(appCtx)
+            val invoices = db.invoiceDao().getInvoicesByCreatorSync(userId)
+            val userCurrency = db.settingsDao().getSettingsByUser(userId)?.currency ?: "VND"
 
-        binding.itemServiceP2p.visibility = if (matchesP2p) View.VISIBLE else View.GONE
-        binding.itemServiceCrypto.visibility = if (matchesCrypto) View.VISIBLE else View.GONE
-        binding.itemServiceNearby.visibility = if (matchesNearby) View.VISIBLE else View.GONE
-        binding.itemServiceBudget.visibility = if (matchesBudget) View.VISIBLE else View.GONE
+            withContext(Dispatchers.Main) {
+                val hostCtx = context ?: return@withContext
+                if (!isAdded || _binding == null) return@withContext
+                if (invoices.isEmpty()) {
+                    Toast.makeText(appCtx, "Chưa có hóa đơn nào được tạo", Toast.LENGTH_SHORT).show()
+                    return@withContext
+                }
 
-        binding.itemBillElectric.visibility = if (matchesElectric) View.VISIBLE else View.GONE
-        binding.itemBillWater.visibility = if (matchesWater) View.VISIBLE else View.GONE
-        binding.itemBillRent.visibility = if (matchesRent) View.VISIBLE else View.GONE
-        binding.itemBillInternet.visibility = if (matchesInternet) View.VISIBLE else View.GONE
-        binding.itemPhoneTopup.visibility = if (matchesPhone) View.VISIBLE else View.GONE
-        binding.itemBillEducation.visibility = if (matchesEdu) View.VISIBLE else View.GONE
-        binding.itemBillShopping.visibility = if (matchesShop) View.VISIBLE else View.GONE
-        binding.itemBillTransport.visibility = if (matchesTransport) View.VISIBLE else View.GONE
+                val items = invoices.map { inv ->
+                    val statusIcon = if (inv.status == "PAID") "✓ ĐÃ THANH TOÁN" else "⏳ CHƯA THANH TOÁN"
+                    val formatted = CurrencyFormatter.format(inv.amount, userCurrency)
+                    "[${inv.billCode}] ${inv.title}\n• $formatted · Khách: @${inv.targetUsername}\n• Trạng thái: $statusIcon"
+                }.toTypedArray()
+
+                ScreenSecurityHelper.showSecure(
+                    AlertDialog.Builder(hostCtx)
+                        .setTitle("📋 Enterprise Invoices")
+                        .setItems(items) { _, which ->
+                            val selected = invoices[which]
+                            val clipboard = appCtx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val clip = ClipData.newPlainText("BillCode", selected.billCode)
+                            clipboard?.setPrimaryClip(clip)
+                            Toast.makeText(appCtx, "Copied: ${selected.billCode}", Toast.LENGTH_SHORT).show()
+                        }
+                        .setPositiveButton("+ New") { _, _ ->
+                            if (isAdded) {
+                                CreateInvoiceBottomSheet.newInstance().show(childFragmentManager, CreateInvoiceBottomSheet.TAG)
+                            }
+                        }
+                        .setNegativeButton(R.string.cancel, null)
+                )
+            }
+        }
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
+        enterpriseBinding = null
         _binding = null
     }
 }

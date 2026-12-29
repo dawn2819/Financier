@@ -5,4 +5,18 @@
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">50%</item>
     </style>
+
+    <!-- Custom Canva 40x22dp capsule switch -->
+    <style name="Widget.Financier.CanvaSwitch" parent="Widget.Material3.CompoundButton.Switch">
+        <item name="enforceMaterialTheme">false</item>
+        <item name="useMaterialThemeColors">false</item>
+        <item name="trackTint">@null</item>
+        <item name="thumbTint">@null</item>
+        <item name="android:track">@drawable/bg_canva_switch_track</item>
+        <item name="track">@drawable/bg_canva_switch_track</item>
+        <item name="android:thumb">@drawable/bg_canva_switch_thumb</item>
+        <item name="switchMinWidth">40dp</item>
+        <item name="android:minWidth">40dp</item>
+        <item name="android:minHeight">24dp</item>
+    </style>
 </resources>

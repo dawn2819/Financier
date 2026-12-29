@@ -1,70 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
-    android:padding="12dp"
-    android:gravity="start">
+    android:gravity="start"
+    android:orientation="vertical"
+    android:paddingHorizontal="14dp"
+    android:paddingVertical="5dp">
 
-    <!-- AI Avatar -->
-    <com.google.android.material.card.MaterialCardView
-        android:layout_width="28dp"
-        android:layout_height="28dp"
-        app:cardBackgroundColor="@color/primary_container"
-        app:cardCornerRadius="14dp"
-        app:cardElevation="0dp"
-        android:layout_marginEnd="8dp"
-        android:layout_marginTop="4dp">
-        <ImageView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:layout_gravity="center"
-            android:src="@drawable/ic_nav_ai"
-            app:tint="@color/on_primary_container"/>
-    </com.google.android.material.card.MaterialCardView>
-
-    <LinearLayout
+    <TextView
+        android:id="@+id/tv_message"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:layout_weight="0"
-        android:maxWidth="240dp">
+        android:background="@drawable/bg_canva_card"
+        android:lineSpacingMultiplier="1.25"
+        android:maxWidth="288dp"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="10dp"
+        android:text="..."
+        android:textColor="@color/on_surface"
+        android:textSize="14sp" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/ai_badge"
-            android:textSize="10sp"
-            android:textColor="@color/on_surface_variant"
-            android:layout_marginBottom="2dp"/>
-
-        <androidx.cardview.widget.CardView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            app:cardBackgroundColor="@color/surface_container_high"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="0dp">
-            <TextView
-                android:id="@+id/tv_message"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:padding="12dp"
-                android:text="..."
-                android:textSize="14sp"
-                android:textColor="@color/on_surface"
-                android:lineSpacingMultiplier="1.3"/>
-        </androidx.cardview.widget.CardView>
-
-        <TextView
-            android:id="@+id/tv_time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="10:00"
-            android:textSize="10sp"
-            android:textColor="@color/on_surface_variant"
-            android:layout_marginTop="2dp"
-            android:paddingStart="4dp"/>
-    </LinearLayout>
+    <TextView
+        android:id="@+id/tv_time"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:paddingStart="6dp"
+        android:text="10:00"
+        android:textColor="@color/on_surface_variant"
+        android:textSize="10sp" />
 
 </LinearLayout>

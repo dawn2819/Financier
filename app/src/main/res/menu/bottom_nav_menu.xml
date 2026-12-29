@@ -3,21 +3,21 @@
     <item
         android:id="@+id/dashboardFragment"
         android:icon="@drawable/ic_nav_home"
-        android:title="@string/nav_home"/>
+        android:title="@string/nav_home" />
     <item
         android:id="@+id/transactionsFragment"
         android:icon="@drawable/ic_nav_history"
-        android:title="@string/nav_history"/>
+        android:title="@string/nav_transactions" />
     <item
-        android:id="@+id/servicesHubFragment"
-        android:icon="@drawable/ic_nav_services"
-        android:title="@string/nav_services"/>
+        android:id="@+id/budgetFragment"
+        android:icon="@drawable/ic_nav_budget"
+        android:title="@string/nav_budget" />
     <item
         android:id="@+id/reportsFragment"
         android:icon="@drawable/ic_nav_reports"
-        android:title="@string/nav_reports"/>
+        android:title="@string/nav_reports" />
     <item
-        android:id="@+id/aiChatFragment"
-        android:icon="@drawable/ic_nav_ai"
-        android:title="@string/nav_ai"/>
+        android:id="@+id/profileFragment"
+        android:icon="@drawable/ic_nav_profile"
+        android:title="@string/nav_profile" />
 </menu>

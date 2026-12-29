@@ -4,14 +4,19 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.financier.app.R
 import com.financier.app.common.CurrencyFormatter
 import com.financier.app.common.ScreenSecurityHelper
 import com.financier.app.common.SessionManager
 import com.financier.app.databinding.FragmentBudgetBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 class BudgetFragment : Fragment() {
     private var _binding: FragmentBudgetBinding? = null
@@ -19,9 +24,14 @@ class BudgetFragment : Fragment() {
     private lateinit var viewModel: BudgetViewModel
     private lateinit var adapter: BudgetAdapter
     private var currentCurrency = "VND"
-    private var skipInitialResumeReload = false
+    private var hasCreatedViewModel = false
+    private var shouldReloadOnResume = false
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
         _binding = FragmentBudgetBinding.inflate(inflater, container, false)
         return binding.root
     }
@@ -30,8 +40,14 @@ class BudgetFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val userId = SessionManager.getUserId(requireContext())
-        viewModel = ViewModelProvider(this, BudgetViewModel.Factory(requireContext(), userId))[BudgetViewModel::class.java]
-        skipInitialResumeReload = true
+        viewModel = ViewModelProvider(
+            this,
+            BudgetViewModel.Factory(requireContext(), userId)
+        )[BudgetViewModel::class.java]
+        if (!hasCreatedViewModel) {
+            hasCreatedViewModel = true
+            shouldReloadOnResume = false
+        }
 
         setupRecyclerView()
         setupClickListeners()
@@ -46,10 +62,10 @@ class BudgetFragment : Fragment() {
         adapter = BudgetAdapter(onDeleteClick = { item ->
             ScreenSecurityHelper.showSecure(
                 MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(com.financier.app.R.string.delete_budget_title)
-                    .setMessage(getString(com.financier.app.R.string.delete_budget_message, item.categoryDisplayName))
-                    .setPositiveButton(com.financier.app.R.string.delete) { _, _ -> viewModel.deleteBudget(item.budget) }
-                    .setNegativeButton(com.financier.app.R.string.cancel, null)
+                    .setTitle(R.string.delete_budget_title)
+                    .setMessage(getString(R.string.delete_budget_message, item.categoryDisplayName))
+                    .setPositiveButton(R.string.delete) { _, _ -> viewModel.deleteBudget(item.budget) }
+                    .setNegativeButton(R.string.cancel, null)
             )
         })
         binding.rvBudgets.layoutManager = LinearLayoutManager(requireContext())
@@ -88,6 +104,7 @@ class BudgetFragment : Fragment() {
 
         viewModel.totalBudget.observe(viewLifecycleOwner) { total ->
             binding.tvTotalBudget.text = CurrencyFormatter.format(total ?: 0.0, currentCurrency)
+            refreshHeroStatus()
         }
 
         viewModel.totalSpent.observe(viewLifecycleOwner) { spent ->
@@ -98,37 +115,17 @@ class BudgetFragment : Fragment() {
         }
 
         viewModel.overallPercentage.observe(viewLifecycleOwner) { pct ->
-            val percent = pct ?: 0
+            val percent = (pct ?: 0).coerceAtLeast(0)
             binding.progressOverall.progress = percent.coerceIn(0, 100)
-            val stateColor = when {
-                percent >= 100 -> com.financier.app.R.color.error
-                percent >= 80 -> com.financier.app.R.color.warning
-                else -> com.financier.app.R.color.finance_income
-            }
-            binding.progressOverall.setIndicatorColor(resources.getColor(stateColor, null))
+            refreshHeroStatus()
         }
 
-        viewModel.projectedSpend.observe(viewLifecycleOwner) { projected ->
-            if (projected == null) {
-                binding.tvProjectedSpend.setText(com.financier.app.R.string.projected_spend_unavailable)
-                binding.tvProjectedSpend.setTextColor(resources.getColor(com.financier.app.R.color.on_surface_variant, null))
-                return@observe
-            }
-            val estimate = projected
-            val budget = viewModel.totalBudget.value ?: 0.0
-            val text = if (budget > 0.0 && estimate > budget) {
-                getString(com.financier.app.R.string.projected_spend_over_budget, CurrencyFormatter.format(estimate, currentCurrency))
-            } else {
-                getString(com.financier.app.R.string.projected_spend, CurrencyFormatter.format(estimate, currentCurrency))
-            }
-            binding.tvProjectedSpend.text = text
-            binding.tvProjectedSpend.setTextColor(
-                resources.getColor(
-                    if (budget > 0.0 && estimate > budget) com.financier.app.R.color.error
-                    else com.financier.app.R.color.on_surface_variant,
-                    null
-                )
-            )
+        viewModel.viewedMonthYear.observe(viewLifecycleOwner) {
+            refreshHeroStatus()
+        }
+
+        viewModel.projectedSpend.observe(viewLifecycleOwner) {
+            refreshHeroStatus()
         }
 
         viewModel.budgetItems.observe(viewLifecycleOwner) { items ->
@@ -138,14 +135,106 @@ class BudgetFragment : Fragment() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (skipInitialResumeReload) {
-            skipInitialResumeReload = false
-            return
+    private fun refreshHeroStatus() {
+        if (_binding == null) return
+        val percent = (viewModel.overallPercentage.value ?: 0).coerceAtLeast(0)
+        val (viewedMonth, viewedYear) = viewModel.viewedMonthYear.value ?: run {
+            val now = Calendar.getInstance()
+            (now.get(Calendar.MONTH) + 1) to now.get(Calendar.YEAR)
         }
-        viewModel.loadBudgets()
+        val today = Calendar.getInstance()
+        val daysLeft = computeDaysLeftInMonth(viewedMonth, viewedYear, today)
+        val isPast = isPastMonth(viewedMonth, viewedYear, today)
+        updateHeroStatusLine(percent, daysLeft, isPast, viewedMonth, viewedYear, viewModel.projectedSpend.value)
     }
 
-    override fun onDestroyView() { super.onDestroyView(); _binding = null }
+    private fun updateHeroStatusLine(
+        percent: Int,
+        daysLeft: Int,
+        isPastMonth: Boolean,
+        viewedMonth: Int,
+        viewedYear: Int,
+        projected: Double?
+    ) {
+        val ctx = context ?: return
+        val base = if (isPastMonth) {
+            getString(R.string.budget_used_month_ended, percent)
+        } else {
+            val locale = Locale.getDefault()
+            val cal = Calendar.getInstance(locale).apply {
+                clear()
+                set(Calendar.YEAR, viewedYear)
+                set(Calendar.MONTH, viewedMonth - 1)
+                set(Calendar.DAY_OF_MONTH, 1)
+            }
+            val monthName = SimpleDateFormat("LLLL", locale).format(cal.time).replaceFirstChar {
+                if (it.isLowerCase()) it.titlecase(locale) else it.toString()
+            }
+            getString(R.string.budget_used_days_in_month, percent, daysLeft, monthName)
+        }
+
+        val total = viewModel.totalBudget.value ?: 0.0
+        if (projected != null && total > 0.0 && projected > total) {
+            binding.tvProjectedSpend.text = "$base · ${
+                getString(
+                    R.string.projected_spend_over_budget,
+                    CurrencyFormatter.formatShort(projected, currentCurrency)
+                )
+            }"
+            binding.tvProjectedSpend.setTextColor(ContextCompat.getColor(ctx, R.color.hero_expense))
+        } else {
+            binding.tvProjectedSpend.text = base
+            binding.tvProjectedSpend.setTextColor(ContextCompat.getColor(ctx, R.color.on_hero_muted))
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        shouldReloadOnResume = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (shouldReloadOnResume) {
+            shouldReloadOnResume = false
+            viewModel.loadBudgets()
+        }
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        _binding = null
+    }
+
+    companion object {
+        internal fun isPastMonth(
+            viewedMonth1To12: Int,
+            viewedYear: Int,
+            today: Calendar = Calendar.getInstance()
+        ): Boolean {
+            val currentYear = today.get(Calendar.YEAR)
+            val currentMonth = today.get(Calendar.MONTH) + 1
+            return viewedYear < currentYear || (viewedYear == currentYear && viewedMonth1To12 < currentMonth)
+        }
+
+        internal fun computeDaysLeftInMonth(
+            viewedMonth1To12: Int,
+            viewedYear: Int,
+            today: Calendar = Calendar.getInstance()
+        ): Int {
+            val currentYear = today.get(Calendar.YEAR)
+            val currentMonth = today.get(Calendar.MONTH) + 1
+            return when {
+                viewedYear < currentYear || (viewedYear == currentYear && viewedMonth1To12 < currentMonth) -> 0
+                viewedYear > currentYear || (viewedYear == currentYear && viewedMonth1To12 > currentMonth) -> {
+                    Calendar.getInstance(today.timeZone).apply {
+                        clear()
+                        set(viewedYear, viewedMonth1To12 - 1, 1)
+                    }.getActualMaximum(Calendar.DAY_OF_MONTH)
+                }
+                else -> (today.getActualMaximum(Calendar.DAY_OF_MONTH) - today.get(Calendar.DAY_OF_MONTH))
+                    .coerceAtLeast(0)
+            }
+        }
+    }
 }

@@ -46,8 +46,12 @@
         <item name="android:navigationBarColor">@color/surface_container_lowest</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="26">true</item>
 
-        <!-- Font -->
-        <item name="android:fontFamily">sans-serif</item>
+        <!-- Default body typography: Inter -->
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+
+        <!-- Custom Canva Switch default -->
+        <item name="switchStyle">@style/Widget.Financier.CanvaSwitch</item>
 
         <!-- Shape -->
         <item name="shapeAppearanceSmallComponent">@style/ShapeSmall</item>
@@ -64,22 +68,88 @@
         <item name="android:windowBackground">@color/background</item>
     </style>
 
-    <!-- Shared editorial type scale -->
+    <style name="Theme.Financier.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/background</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_round</item>
+        <item name="postSplashScreenTheme">@style/Theme.Financier</item>
+    </style>
+
+    <!-- Shared editorial type scale (Montserrat headings/amounts/pills + Inter body) -->
     <style name="TextAppearance.Financier.ScreenTitle" parent="TextAppearance.Material3.HeadlineMedium">
-        <item name="android:textSize">24sp</item>
+        <item name="android:fontFamily">@font/montserrat</item>
+        <item name="fontFamily">@font/montserrat</item>
+        <item name="android:textSize">26sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/on_surface</item>
     </style>
+
     <style name="TextAppearance.Financier.SectionTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:fontFamily">@font/montserrat</item>
+        <item name="fontFamily">@font/montserrat</item>
         <item name="android:textSize">18sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/on_surface</item>
     </style>
+
+    <style name="TextAppearance.Financier.CardTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:fontFamily">@font/montserrat</item>
+        <item name="fontFamily">@font/montserrat</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/on_surface</item>
+    </style>
+
     <style name="TextAppearance.Financier.FinancialAmount" parent="TextAppearance.Material3.HeadlineLarge">
+        <item name="android:fontFamily">@font/montserrat</item>
+        <item name="fontFamily">@font/montserrat</item>
         <item name="android:textSize">32sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/on_surface</item>
         <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+
+    <style name="TextAppearance.Financier.PillLabel" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:fontFamily">@font/montserrat</item>
+        <item name="fontFamily">@font/montserrat</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/primary</item>
+    </style>
+
+    <style name="TextAppearance.Financier.MonogramBadge" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:fontFamily">@font/montserrat</item>
+        <item name="fontFamily">@font/montserrat</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/primary</item>
+    </style>
+
+    <style name="TextAppearance.Financier.BodyRegular" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/on_surface</item>
+    </style>
+
+    <style name="TextAppearance.Financier.BodyMeta" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/on_surface_variant</item>
+    </style>
+
+    <style name="TextAppearance.Financier.NavLabelActive" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="TextAppearance.Financier.NavLabelInactive" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">normal</item>
     </style>
 
     <!-- Shapes -->
@@ -98,34 +168,61 @@
         <item name="cornerSize">16dp</item>
     </style>
 
+    <style name="ShapeNavIndicator" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">14dp</item>
+    </style>
+
+    <style name="ShapePill" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+
     <!-- Button styles -->
     <style name="Button.Primary" parent="Widget.Material3.Button">
         <item name="backgroundTint">@color/primary</item>
         <item name="android:textColor">@color/on_primary</item>
-        <item name="cornerRadius">14dp</item>
+        <item name="android:fontFamily">@font/montserrat</item>
+        <item name="fontFamily">@font/montserrat</item>
+        <item name="cornerRadius">24dp</item>
         <item name="android:paddingVertical">14dp</item>
     </style>
 
     <style name="Button.Secondary" parent="Widget.Material3.Button.TonalButton">
-        <item name="backgroundTint">@color/surface_container_high</item>
-        <item name="android:textColor">@color/on_surface</item>
-        <item name="cornerRadius">14dp</item>
+        <item name="backgroundTint">@color/primary_container</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:fontFamily">@font/montserrat</item>
+        <item name="fontFamily">@font/montserrat</item>
+        <item name="cornerRadius">24dp</item>
     </style>
 
     <!-- Card style -->
     <style name="Card.Standard" parent="Widget.Material3.CardView.Filled">
-        <item name="cardBackgroundColor">@color/surface_container</item>
+        <item name="cardBackgroundColor">@color/surface</item>
         <item name="cardElevation">0dp</item>
         <item name="cardCornerRadius">16dp</item>
         <item name="strokeColor">@color/outline_variant</item>
         <item name="strokeWidth">1dp</item>
     </style>
 
+    <style name="CanvaNavActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/primary_container</item>
+        <item name="android:width">60dp</item>
+        <item name="android:height">28dp</item>
+        <item name="shapeAppearance">@style/ShapeNavIndicator</item>
+    </style>
+
     <!-- Bottom Navigation -->
     <style name="BottomNav" parent="Widget.Material3.BottomNavigationView">
         <item name="android:background">@color/surface</item>
+        <item name="android:minHeight">@dimen/bottom_nav_height</item>
         <item name="itemIconTint">@color/nav_item_color</item>
         <item name="itemTextColor">@color/nav_item_color</item>
+        <item name="itemActiveIndicatorStyle">@style/CanvaNavActiveIndicator</item>
+        <item name="itemTextAppearanceActive">@style/TextAppearance.Financier.NavLabelActive</item>
+        <item name="itemTextAppearanceInactive">@style/TextAppearance.Financier.NavLabelInactive</item>
+        <item name="itemPaddingTop">8dp</item>
+        <item name="itemPaddingBottom">8dp</item>
     </style>
 
 </resources>

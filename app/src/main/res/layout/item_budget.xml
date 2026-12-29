@@ -1,98 +1,81 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    app:cardBackgroundColor="@color/surface_container"
-    app:cardCornerRadius="16dp"
-    app:cardElevation="0dp"
-    android:layout_marginBottom="10dp">
+    android:layout_marginBottom="10dp"
+    android:background="@drawable/bg_canva_card"
+    android:padding="16dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
+    <TextView
+        android:id="@+id/tv_category_monogram"
+        style="@style/TextAppearance.Financier.MonogramBadge"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="@drawable/bg_canva_circle_monogram_rose"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:text="F"
+        android:textSize="14sp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <TextView
+        android:id="@+id/tv_category_name"
+        style="@style/TextAppearance.Financier.CardTitle"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="Category"
+        app:layout_constraintEnd_toStartOf="@id/tv_percentage"
+        app:layout_constraintStart_toEndOf="@id/tv_category_monogram"
+        app:layout_constraintTop_toTopOf="@id/tv_category_monogram" />
 
-        <!-- Row 1: Icon + Name + Amount -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginBottom="10dp">
+    <TextView
+        android:id="@+id/tv_percentage"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/montserrat"
+        android:fontFeatureSettings="tnum"
+        android:text="0%"
+        android:textColor="@color/primary"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        app:layout_constraintBaseline_toBaselineOf="@id/tv_category_name"
+        app:layout_constraintEnd_toEndOf="parent" />
 
-            <ImageView
-                android:id="@+id/iv_category_icon"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:padding="8dp"
-                android:background="@drawable/bg_category_icon"
-                android:src="@drawable/ic_cat_others"
-                app:tint="@color/primary"
-                android:scaleType="centerInside"
-                android:layout_marginEnd="12dp"/>
+    <TextView
+        android:id="@+id/tv_spent_of_limit"
+        style="@style/TextAppearance.Financier.BodyMeta"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:fontFeatureSettings="tnum"
+        android:maxLines="1"
+        android:text="0 of 0 ₫"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/tv_category_monogram"
+        app:layout_constraintTop_toBottomOf="@id/tv_category_name" />
 
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:id="@+id/tv_category_name"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Category"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/on_surface"/>
-                <TextView
-                    android:id="@+id/tv_spent_of_limit"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="0 / 0 ₫"
-                    android:textSize="12sp"
-                    android:textColor="@color/on_surface_variant"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:layout_marginTop="2dp"/>
-                <TextView
-                    android:id="@+id/tv_remaining_amount"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:text="0 remaining"
-                    android:textSize="12sp"
-                    android:textColor="@color/finance_income"
-                    android:maxLines="1"
-                    android:ellipsize="end" />
-            </LinearLayout>
+    <com.google.android.material.progressindicator.LinearProgressIndicator
+        android:id="@+id/progress_budget"
+        android:layout_width="0dp"
+        android:layout_height="8dp"
+        android:layout_marginTop="12dp"
+        android:indeterminate="false"
+        android:max="100"
+        android:progress="0"
+        app:indicatorColor="@color/sakura_accent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/tv_spent_of_limit"
+        app:trackColor="@color/primary_container"
+        app:trackCornerRadius="4dp" />
 
-            <!-- Percentage badge -->
-            <TextView
-                android:id="@+id/tv_percentage"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="0%"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:textColor="@color/primary"
-                android:background="@drawable/bg_chip"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="4dp"/>
-        </LinearLayout>
-
-        <!-- Row 2: Progress bar -->
-        <com.google.android.material.progressindicator.LinearProgressIndicator
-            android:id="@+id/progress_budget"
-            android:layout_width="match_parent"
-            android:layout_height="6dp"
-            android:max="100"
-            android:progress="0"
-            android:indeterminate="false"
-            app:indicatorColor="@color/primary"
-            app:trackColor="@color/surface_container_high"
-            app:trackCornerRadius="3dp"/>
-
-    </LinearLayout>
-</androidx.cardview.widget.CardView>
+</androidx.constraintlayout.widget.ConstraintLayout>

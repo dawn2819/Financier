@@ -3,224 +3,227 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/background">
+    android:layout_height="match_parent">
 
-    <LinearLayout
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:paddingHorizontal="@dimen/screen_margin">
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp">
 
-        <!-- Header + Calendar Toggle -->
-        <LinearLayout
-            android:layout_width="match_parent"
+        <TextView
+            android:id="@+id/tv_transactions_title"
+            style="@style/TextAppearance.Financier.ScreenTitle"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
+            android:text="@string/nav_transactions"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <!-- Pure white search pill (page_01) -->
+        <androidx.appcompat.widget.AppCompatEditText
+            android:id="@+id/et_search"
+            android:layout_width="0dp"
+            android:layout_height="46dp"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_canva_pill_surface"
+            android:drawablePadding="10dp"
+            android:fontFamily="@font/inter"
+            android:hint="@string/search_transactions"
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:paddingHorizontal="16dp"
+            android:singleLine="true"
+            android:textColor="@color/on_surface"
+            android:textColorHint="@color/on_surface_variant"
+            android:textSize="14sp"
+            app:drawableStartCompat="@drawable/ic_search"
+            app:drawableTint="@color/on_surface_variant"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/tv_transactions_title" />
+
+        <!-- Filter Bar: Funnel button + All | Income | Expense pills (page_01) -->
+        <HorizontalScrollView
+            android:id="@+id/scroll_tx_filters"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:layout_marginBottom="14dp">
+            android:scrollbars="none"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/et_search">
 
             <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    style="@style/TextAppearance.Financier.ScreenTitle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/nav_history" />
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:text="@string/history_subtitle"
-                    android:textSize="13sp"
-                    android:textColor="@color/on_surface_variant" />
-            </LinearLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_toggle_calendar"
-                style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:minHeight="44dp"
-                android:text="@string/calendar_show_action"
-                android:textSize="12sp"
-                app:icon="@android:drawable/ic_menu_my_calendar" />
-        </LinearLayout>
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-        <!-- Collapsible Calendar Browser -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/card_calendar_browser"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:visibility="gone"
-            app:cardBackgroundColor="@color/surface_container"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="0dp">
+                <ImageButton
+                    android:id="@+id/btn_open_filters"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/bg_canva_pill_surface"
+                    android:contentDescription="@string/tx_filter_title"
+                    android:padding="9dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_filter"
+                    app:tint="@color/on_surface_variant" />
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="8dp">
+                <TextView
+                    android:id="@+id/btn_type_all"
+                    style="@style/TextAppearance.Financier.PillLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/bg_canva_pill_primary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="16dp"
+                    android:text="@string/tx_filter_all"
+                    android:textColor="@color/on_primary" />
 
-                <CalendarView
-                    android:id="@+id/calendar_view"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
+                <TextView
+                    android:id="@+id/btn_type_income"
+                    style="@style/TextAppearance.Financier.PillLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/bg_canva_pill_surface"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="16dp"
+                    android:text="@string/income_type"
+                    android:textColor="@color/on_surface" />
 
-                <LinearLayout
-                    android:id="@+id/layout_calendar_day_summary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="12dp"
-                    android:paddingBottom="8dp"
-                    android:visibility="gone">
+                <TextView
+                    android:id="@+id/btn_type_expense"
+                    style="@style/TextAppearance.Financier.PillLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/bg_canva_pill_surface"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="16dp"
+                    android:text="@string/expense"
+                    android:textColor="@color/on_surface" />
 
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/tv_calendar_day_label"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="@color/on_surface"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tv_calendar_day_totals"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="@color/on_surface_variant"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_clear_calendar_day"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/calendar_clear_day"
-                        android:textSize="12sp" />
-                </LinearLayout>
+                <TextView
+                    android:id="@+id/tv_active_filter_badge"
+                    style="@style/TextAppearance.Financier.PillLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:background="@drawable/bg_canva_pill_rose"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="14dp"
+                    android:text=""
+                    android:textSize="12sp"
+                    android:visibility="gone" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        </HorizontalScrollView>
 
-        <!-- Search -->
-        <com.google.android.material.textfield.TextInputLayout
-            style="@style/Widget.Material3.TextInputLayout.FilledBox"
-            android:layout_width="match_parent"
+        <!-- Selected calendar day summary card -->
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/layout_calendar_day_summary"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            app:boxBackgroundColor="@color/surface_container"
-            app:boxCornerRadiusTopStart="12dp"
-            app:boxCornerRadiusTopEnd="12dp"
-            app:boxCornerRadiusBottomStart="12dp"
-            app:boxCornerRadiusBottomEnd="12dp"
-            app:startIconDrawable="@android:drawable/ic_menu_search"
-            app:startIconTint="@color/on_surface_variant"
-            android:hint="@string/search_transactions"
-            app:hintTextColor="@color/on_surface_variant"
-            app:boxStrokeColor="@color/primary">
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/et_search"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/on_surface"
-                android:inputType="text"/>
-        </com.google.android.material.textfield.TextInputLayout>
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_canva_card"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="10dp"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/scroll_tx_filters">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="12dp">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_filter_period"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+            <TextView
+                android:id="@+id/tv_calendar_day_label"
+                style="@style/TextAppearance.Financier.CardTitle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minHeight="48dp"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:text="@string/filter_all_time"
-                android:textSize="11sp" />
+                android:textSize="13sp"
+                app:layout_constraintEnd_toStartOf="@id/btn_clear_calendar_day"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_filter_account"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+            <TextView
+                android:id="@+id/tv_calendar_day_totals"
+                style="@style/TextAppearance.Financier.BodyMeta"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:minHeight="48dp"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:text="@string/filter_all_accounts"
-                android:textSize="11sp" />
+                app:layout_constraintEnd_toStartOf="@id/btn_clear_calendar_day"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tv_calendar_day_label" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_filter_category"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="0dp"
+            <TextView
+                android:id="@+id/btn_clear_calendar_day"
+                style="@style/TextAppearance.Financier.PillLabel"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:minHeight="48dp"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:text="@string/filter_all_categories"
-                android:textSize="11sp" />
-        </LinearLayout>
+                android:clickable="true"
+                android:focusable="true"
+                android:padding="6dp"
+                android:text="@string/calendar_clear_day"
+                android:textSize="12sp"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
 
         <!-- Empty state -->
         <TextView
             android:id="@+id/tv_empty"
-            android:layout_width="match_parent"
+            style="@style/TextAppearance.Financier.BodyRegular"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="@string/history_empty_transactions"
-            android:textSize="16sp"
-            android:textColor="@color/on_surface_variant"
+            android:layout_marginTop="48dp"
             android:gravity="center"
-            android:layout_marginTop="60dp"
+            android:padding="20dp"
+            android:text="@string/history_empty_transactions"
+            android:textColor="@color/on_surface_variant"
             android:visibility="gone"
-            android:padding="20dp" />
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/layout_calendar_day_summary" />
 
-        <!-- Transactions list -->
+        <!-- Paged Transactions list -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_transactions"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:paddingBottom="80dp"
+            android:layout_marginTop="8dp"
             android:clipToPadding="false"
-            android:layoutAnimation="@anim/layout_fall_down"/>
+            android:paddingBottom="88dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/layout_calendar_day_summary" />
 
-    </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- FAB -->
+    <!-- 56dp Coral-Pink Circular FAB (page_01) -->
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/fab"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
         android:layout_gravity="bottom|end"
-        android:layout_margin="16dp"
-            android:layout_marginBottom="@dimen/bottom_nav_height"
-        app:backgroundTint="@color/primary"
-        app:tint="@color/on_primary"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="20dp"
+        android:contentDescription="@string/add_transaction"
         android:src="@drawable/ic_add"
-        android:contentDescription="@string/add_transaction" />
+        app:backgroundTint="@color/sakura_accent"
+        app:elevation="0dp"
+        app:fabCustomSize="56dp"
+        app:shapeAppearanceOverlay="@style/ShapeCircle"
+        app:tint="@android:color/white" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

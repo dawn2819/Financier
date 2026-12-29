@@ -108,17 +108,24 @@ object MoneyValidator {
 
     fun convertExact(amount: Double, fromCurrency: String, toCurrency: String): BigDecimal {
         if (amount.isNaN() || !amount.isFinite()) return BigDecimal.ZERO
-        val bd = BigDecimal.valueOf(amount)
-        val from = normalizeCurrency(fromCurrency) ?: return bd
-        val to = normalizeCurrency(toCurrency) ?: return bd
+        return convertExact(BigDecimal.valueOf(amount), fromCurrency, toCurrency)
+    }
+
+    /**
+     * Converts an exact [BigDecimal] monetary amount from [fromCurrency] to [toCurrency]
+     * without intermediate Double rounding, rounded to [toCurrency]'s scale with HALF_UP.
+     */
+    fun convertExact(amount: BigDecimal, fromCurrency: String, toCurrency: String): BigDecimal {
+        val from = normalizeCurrency(fromCurrency) ?: return amount
+        val to = normalizeCurrency(toCurrency) ?: return amount
         val targetScale = scaleForCurrency(to)
-        if (from == to) return bd.setScale(targetScale, RoundingMode.HALF_UP)
+        if (from == to) return amount.setScale(targetScale, RoundingMode.HALF_UP)
         return when {
             from == "USD" && to == "VND" ->
-                bd.multiply(USD_TO_VND_RATE).setScale(targetScale, RoundingMode.HALF_UP)
+                amount.multiply(USD_TO_VND_RATE).setScale(targetScale, RoundingMode.HALF_UP)
             from == "VND" && to == "USD" ->
-                bd.divide(USD_TO_VND_RATE, targetScale, RoundingMode.HALF_UP)
-            else -> bd.setScale(targetScale, RoundingMode.HALF_UP)
+                amount.divide(USD_TO_VND_RATE, targetScale, RoundingMode.HALF_UP)
+            else -> amount.setScale(targetScale, RoundingMode.HALF_UP)
         }
     }
 }

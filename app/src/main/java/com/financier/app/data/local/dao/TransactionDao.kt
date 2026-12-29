@@ -1,7 +1,9 @@
 package com.financier.app.data.local.dao
 
 import androidx.lifecycle.LiveData
+import androidx.paging.PagingSource
 import androidx.room.*
+import androidx.sqlite.db.SupportSQLiteQuery
 import com.financier.app.data.local.entity.TransactionEntity
 
 @Dao
@@ -122,6 +124,16 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE user_id = :userId ORDER BY date_ms DESC")
     suspend fun getAllTransactionsSync(userId: Long): List<TransactionEntity>
+
+    @RawQuery(observedEntities = [TransactionEntity::class])
+    fun getPagedTransactions(query: SupportSQLiteQuery): PagingSource<Int, TransactionEntity>
+
+    /**
+     * Executes a parameterized [SupportSQLiteQuery] (including bounded `LIMIT ? OFFSET ?` windows
+     * built by [com.financier.app.data.repository.TransactionFilter.buildFilteredSqlQuery]).
+     */
+    @RawQuery
+    suspend fun getFilteredTransactionsSync(query: SupportSQLiteQuery): List<TransactionEntity>
 }
 
 data class AccountTypeSum(

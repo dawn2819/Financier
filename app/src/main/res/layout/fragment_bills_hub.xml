@@ -1,418 +1,361 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/background"
-    android:orientation="vertical">
+    android:layout_height="match_parent">
 
-    <!-- Top Toolbar -->
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="?attr/actionBarSize"
         android:background="@color/surface"
-        app:navigationIcon="@drawable/ic_arrow_back"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:navigationIcon="@drawable/ic_chevron_left"
         app:navigationIconTint="@color/on_surface"
         app:title="Hóa Đơn &amp; Sinh Hoạt"
+        app:titleTextAppearance="@style/TextAppearance.Financier.SectionTitle"
         app:titleTextColor="@color/on_surface" />
 
     <androidx.core.widget.NestedScrollView
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:fillViewport="true"
-        android:scrollbars="none">
+        android:scrollbars="none"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/toolbar">
 
-        <LinearLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
             android:paddingHorizontal="16dp"
             android:paddingTop="12dp"
             android:paddingBottom="48dp">
 
             <!-- Search Bill Code Card -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
+            <View
+                android:id="@+id/bg_bill_lookup"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:background="@drawable/bg_canva_card"
+                app:layout_constraintBottom_toBottomOf="@id/space_lookup_bottom"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/tv_lookup_header"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/outline_variant"
-                app:strokeWidth="1dp">
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="16dp"
+                android:fontFamily="@font/montserrat"
+                android:text="TRA CỨU NHANH HÓA ĐƠN"
+                android:textColor="@color/primary"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                app:layout_constraintEnd_toEndOf="@id/bg_bill_lookup"
+                app:layout_constraintStart_toStartOf="@id/bg_bill_lookup"
+                app:layout_constraintTop_toTopOf="@id/bg_bill_lookup" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+            <androidx.appcompat.widget.AppCompatEditText
+                android:id="@+id/et_bill_code"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="10dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_canva_pill_surface"
+                android:hint="Nhập mã hóa đơn (vd: EVN-2024)"
+                android:imeOptions="actionDone"
+                android:inputType="textCapCharacters"
+                android:paddingHorizontal="14dp"
+                android:singleLine="true"
+                android:textColor="@color/on_surface"
+                android:textColorHint="@color/on_surface_variant"
+                android:textSize="13sp"
+                app:layout_constraintEnd_toStartOf="@id/btn_lookup_bill"
+                app:layout_constraintStart_toStartOf="@id/bg_bill_lookup"
+                app:layout_constraintTop_toBottomOf="@id/tv_lookup_header" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="TRA CỨU NHANH HÓA ĐƠN"
-                        android:textColor="@color/primary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_lookup_bill"
+                style="@style/Widget.MaterialComponents.Button"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginEnd="16dp"
+                android:fontFamily="@font/montserrat"
+                android:text="Tra cứu"
+                android:textColor="@color/on_primary"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/primary"
+                app:cornerRadius="24dp"
+                app:layout_constraintBottom_toBottomOf="@id/et_bill_code"
+                app:layout_constraintEnd_toEndOf="@id/bg_bill_lookup"
+                app:layout_constraintTop_toTopOf="@id/et_bill_code" />
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.textfield.TextInputLayout
-                            android:id="@+id/til_bill_code"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            app:boxBackgroundMode="outline"
-                            app:boxCornerRadiusBottomEnd="12dp"
-                            app:boxCornerRadiusBottomStart="12dp"
-                            app:boxCornerRadiusTopEnd="12dp"
-                            app:boxCornerRadiusTopStart="12dp"
-                            app:hintEnabled="false">
-
-                            <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/et_bill_code"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:hint="Nhập mã hóa đơn (vd: EVN-2024, NHA-P302)"
-                                android:imeOptions="actionDone"
-                                android:inputType="textCapCharacters"
-                                android:singleLine="true"
-                                android:textSize="13sp" />
-                        </com.google.android.material.textfield.TextInputLayout>
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_lookup_bill"
-                            style="@style/Widget.MaterialComponents.Button"
-                            android:layout_width="wrap_content"
-                            android:layout_height="48dp"
-                            android:layout_marginStart="8dp"
-                            android:text="Tra cứu"
-                            android:textColor="@color/on_primary"
-                            android:textSize="12sp"
-                            android:textStyle="bold"
-                            app:backgroundTint="@color/primary"
-                            app:cornerRadius="12dp" />
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+            <Space
+                android:id="@+id/space_lookup_bottom"
+                android:layout_width="0dp"
+                android:layout_height="16dp"
+                app:layout_constraintStart_toStartOf="@id/bg_bill_lookup"
+                app:layout_constraintTop_toBottomOf="@id/et_bill_code" />
 
             <!-- SECTION: Danh mục hóa đơn dịch vụ -->
             <TextView
-                android:layout_width="match_parent"
+                android:id="@+id/tv_bill_services_title"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
+                android:fontFamily="@font/montserrat"
                 android:text="Dịch Vụ Hóa Đơn Trực Tuyến"
                 android:textColor="@color/on_surface"
                 android:textSize="16sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/bg_bill_lookup" />
 
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+            <View
+                android:id="@+id/bg_bill_grid"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
                 android:layout_marginTop="10dp"
-                app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/outline_variant"
-                app:strokeWidth="1dp">
+                android:background="@drawable/bg_canva_card"
+                app:layout_constraintBottom_toBottomOf="@id/space_grid_bottom"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tv_bill_services_title" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="8dp">
+            <androidx.constraintlayout.helper.widget.Flow
+                android:id="@+id/flow_bill_grid"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="8dp"
+                android:layout_marginTop="10dp"
+                app:constraint_referenced_ids="card_bill_electric,card_bill_water,card_bill_rent,card_bill_internet,card_phone_topup,card_bill_education,card_bill_shopping,card_bill_transport"
+                app:flow_horizontalStyle="spread"
+                app:flow_maxElementsWrap="4"
+                app:flow_verticalGap="6dp"
+                app:flow_wrapMode="chain"
+                app:layout_constraintEnd_toEndOf="@id/bg_bill_grid"
+                app:layout_constraintStart_toStartOf="@id/bg_bill_grid"
+                app:layout_constraintTop_toTopOf="@id/bg_bill_grid" />
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:weightSum="4">
+            <TextView
+                android:id="@+id/card_bill_electric"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:drawablePadding="6dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingVertical="8dp"
+                android:text="Điện EVN"
+                android:textColor="@color/on_surface"
+                android:textSize="11sp"
+                app:drawableTint="@color/primary"
+                app:drawableTopCompat="@drawable/ic_cat_bills" />
 
-                        <LinearLayout
-                            android:id="@+id/card_bill_electric"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:orientation="vertical"
-                            android:paddingVertical="10dp">
+            <TextView
+                android:id="@+id/card_bill_water"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:drawablePadding="6dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingVertical="8dp"
+                android:text="Nước sạch"
+                android:textColor="@color/on_surface"
+                android:textSize="11sp"
+                app:drawableTint="@color/tertiary"
+                app:drawableTopCompat="@drawable/ic_cat_health" />
 
-                            <ImageView
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
-                                android:src="@drawable/ic_cat_bills"
-                                app:tint="@color/primary" />
+            <TextView
+                android:id="@+id/card_bill_rent"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:drawablePadding="6dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingVertical="8dp"
+                android:text="Tiền nhà"
+                android:textColor="@color/on_surface"
+                android:textSize="11sp"
+                app:drawableTint="@color/secondary"
+                app:drawableTopCompat="@drawable/ic_cat_housing" />
 
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:gravity="center"
-                                android:text="Điện EVN"
-                                android:textColor="@color/on_surface"
-                                android:textSize="11sp" />
-                        </LinearLayout>
+            <TextView
+                android:id="@+id/card_bill_internet"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:drawablePadding="6dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingVertical="8dp"
+                android:text="Internet"
+                android:textColor="@color/on_surface"
+                android:textSize="11sp"
+                app:drawableTint="@color/primary"
+                app:drawableTopCompat="@drawable/ic_cat_entertainment" />
 
-                        <LinearLayout
-                            android:id="@+id/card_bill_water"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:orientation="vertical"
-                            android:paddingVertical="10dp">
+            <TextView
+                android:id="@+id/card_phone_topup"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:drawablePadding="6dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingVertical="8dp"
+                android:text="Nạp ĐT"
+                android:textColor="@color/on_surface"
+                android:textSize="11sp"
+                app:drawableTint="@color/tertiary"
+                app:drawableTopCompat="@drawable/ic_sms" />
 
-                            <ImageView
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
-                                android:src="@drawable/ic_cat_health"
-                                app:tint="@color/tertiary" />
+            <TextView
+                android:id="@+id/card_bill_education"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:drawablePadding="6dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingVertical="8dp"
+                android:text="Học phí"
+                android:textColor="@color/on_surface"
+                android:textSize="11sp"
+                app:drawableTint="@color/secondary"
+                app:drawableTopCompat="@drawable/ic_cat_education" />
 
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:gravity="center"
-                                android:text="Nước sạch"
-                                android:textColor="@color/on_surface"
-                                android:textSize="11sp" />
-                        </LinearLayout>
+            <TextView
+                android:id="@+id/card_bill_shopping"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:drawablePadding="6dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingVertical="8dp"
+                android:text="Siêu thị"
+                android:textColor="@color/on_surface"
+                android:textSize="11sp"
+                app:drawableTint="@color/primary"
+                app:drawableTopCompat="@drawable/ic_cat_shopping" />
 
-                        <LinearLayout
-                            android:id="@+id/card_bill_rent"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:orientation="vertical"
-                            android:paddingVertical="10dp">
+            <TextView
+                android:id="@+id/card_bill_transport"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:drawablePadding="6dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingVertical="8dp"
+                android:text="Xăng xe"
+                android:textColor="@color/on_surface"
+                android:textSize="11sp"
+                app:drawableTint="@color/tertiary"
+                app:drawableTopCompat="@drawable/ic_cat_transport" />
 
-                            <ImageView
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
-                                android:src="@drawable/ic_cat_housing"
-                                app:tint="@color/secondary" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:gravity="center"
-                                android:text="Tiền nhà"
-                                android:textColor="@color/on_surface"
-                                android:textSize="11sp" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:id="@+id/card_bill_internet"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:orientation="vertical"
-                            android:paddingVertical="10dp">
-
-                            <ImageView
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
-                                android:src="@drawable/ic_cat_entertainment"
-                                app:tint="@color/primary" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:gravity="center"
-                                android:text="Internet"
-                                android:textColor="@color/on_surface"
-                                android:textSize="11sp" />
-                        </LinearLayout>
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:orientation="horizontal"
-                        android:weightSum="4">
-
-                        <LinearLayout
-                            android:id="@+id/card_phone_topup"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:orientation="vertical"
-                            android:paddingVertical="10dp">
-
-                            <ImageView
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
-                                android:src="@drawable/ic_sms"
-                                app:tint="@color/tertiary" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:gravity="center"
-                                android:text="Nạp ĐT"
-                                android:textColor="@color/on_surface"
-                                android:textSize="11sp" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:id="@+id/card_bill_education"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:orientation="vertical"
-                            android:paddingVertical="10dp">
-
-                            <ImageView
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
-                                android:src="@drawable/ic_cat_education"
-                                app:tint="@color/secondary" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:gravity="center"
-                                android:text="Học phí"
-                                android:textColor="@color/on_surface"
-                                android:textSize="11sp" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:id="@+id/card_bill_shopping"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:orientation="vertical"
-                            android:paddingVertical="10dp">
-
-                            <ImageView
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
-                                android:src="@drawable/ic_cat_shopping"
-                                app:tint="@color/primary" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:gravity="center"
-                                android:text="Siêu thị"
-                                android:textColor="@color/on_surface"
-                                android:textSize="11sp" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:id="@+id/card_bill_transport"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:orientation="vertical"
-                            android:paddingVertical="10dp">
-
-                            <ImageView
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
-                                android:src="@drawable/ic_cat_transport"
-                                app:tint="@color/tertiary" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:gravity="center"
-                                android:text="Xăng xe"
-                                android:textColor="@color/on_surface"
-                                android:textSize="11sp" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+            <Space
+                android:id="@+id/space_grid_bottom"
+                android:layout_width="0dp"
+                android:layout_height="10dp"
+                app:layout_constraintStart_toStartOf="@id/bg_bill_grid"
+                app:layout_constraintTop_toBottomOf="@id/flow_bill_grid" />
 
             <!-- SECTION: Hóa đơn chưa thanh toán của bạn -->
-            <LinearLayout
-                android:layout_width="match_parent"
+            <TextView
+                android:id="@+id/tv_unpaid_header"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="22dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:layout_marginEnd="8dp"
+                android:fontFamily="@font/montserrat"
+                android:text="Hóa Đơn Cần Thanh Toán"
+                android:textColor="@color/on_surface"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                app:layout_constraintEnd_toStartOf="@id/tv_unpaid_count_badge"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/bg_bill_grid" />
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Hóa Đơn Cần Thanh Toán"
-                    android:textColor="@color/on_surface"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tv_unpaid_count_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_canva_pill_rose"
+                android:fontFamily="@font/montserrat"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="3dp"
+                android:text="2 cần đóng"
+                android:textColor="@color/error"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                app:layout_constraintBottom_toBottomOf="@id/tv_unpaid_header"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="@id/tv_unpaid_header" />
 
-                <TextView
-                    android:id="@+id/tv_unpaid_count_badge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_badge"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="2dp"
-                    android:text="2 cần đóng"
-                    android:textColor="@color/error"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Unpaid Invoices Container (populated dynamically) -->
             <LinearLayout
                 android:id="@+id/container_unpaid_bills"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:orientation="vertical" />
+                android:orientation="vertical"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tv_unpaid_header" />
 
             <TextView
                 android:id="@+id/tv_no_unpaid_bills"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:gravity="center"
                 android:paddingVertical="16dp"
-                android:text="✨ Tuyệt vời! Bạn không có hóa đơn nào đến hạn."
+                android:text="Tuyệt vời! Bạn không có hóa đơn nào đến hạn."
                 android:textColor="@color/on_surface_variant"
                 android:textSize="13sp"
-                android:visibility="gone" />
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/container_unpaid_bills" />
 
             <!-- SECTION: Lịch sử đã thanh toán -->
             <TextView
-                android:layout_width="match_parent"
+                android:id="@+id/tv_paid_header"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
+                android:fontFamily="@font/montserrat"
                 android:text="Hóa Đơn Đã Hoàn Tất"
                 android:textColor="@color/on_surface"
                 android:textSize="16sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tv_no_unpaid_bills" />
 
-            <!-- Paid Invoices Container -->
             <LinearLayout
                 android:id="@+id/container_paid_bills"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:orientation="vertical" />
+                android:orientation="vertical"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tv_paid_header" />
 
-        </LinearLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
     </androidx.core.widget.NestedScrollView>
 
-</LinearLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

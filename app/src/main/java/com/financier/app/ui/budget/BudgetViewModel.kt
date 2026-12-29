@@ -17,7 +17,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Locale
 import java.util.TimeZone
 
 data class BudgetItem(
@@ -46,8 +48,9 @@ class BudgetViewModel(context: Context, private val userId: Long) : ViewModel() 
 
     private var loadJob: Job? = null
 
-    private val _currentMonth = MutableLiveData<Int>()
-    private val _currentYear = MutableLiveData<Int>()
+    private val _viewedMonthYear = MutableLiveData<Pair<Int, Int>>()
+    /** Pair of (month 1..12, year) currently displayed by the Budget screen. */
+    val viewedMonthYear: LiveData<Pair<Int, Int>> = _viewedMonthYear
 
     private val _budgetItems = MutableLiveData<List<BudgetItem>>()
     val budgetItems: LiveData<List<BudgetItem>> = _budgetItems
@@ -67,31 +70,37 @@ class BudgetViewModel(context: Context, private val userId: Long) : ViewModel() 
     private val _currency = MutableLiveData<String>()
     val currency: LiveData<String> = _currency
 
-    val monthLabel: LiveData<String> = MediatorLiveData<String>().apply {
-        addSource(_currentMonth) { updateLabel(this) }
-        addSource(_currentYear) { updateLabel(this) }
-    }
+    private val _monthLabel = MutableLiveData<String>()
+    val monthLabel: LiveData<String> = _monthLabel
 
     init {
         val cal = Calendar.getInstance()
-        _currentMonth.value = cal.get(Calendar.MONTH) + 1
-        _currentYear.value = cal.get(Calendar.YEAR)
+        setMonthYear(cal.get(Calendar.MONTH) + 1, cal.get(Calendar.YEAR))
         loadBudgets()
     }
 
-    private fun updateLabel(liveData: MediatorLiveData<String>) {
-        val month = _currentMonth.value ?: return
-        val year = _currentYear.value ?: return
-        val monthNames = listOf(
-            "", "Tháng 1", "Tháng 2", "Tháng 3", "Tháng 4", "Tháng 5", "Tháng 6",
-            "Tháng 7", "Tháng 8", "Tháng 9", "Tháng 10", "Tháng 11", "Tháng 12"
-        )
-        liveData.value = "${monthNames[month]}, $year"
+    private fun setMonthYear(month: Int, year: Int) {
+        _viewedMonthYear.value = month to year
+        updateLabel(month, year)
+    }
+
+    private fun updateLabel(month: Int, year: Int) {
+        val locale = Locale.getDefault()
+        val cal = Calendar.getInstance(locale).apply {
+            clear()
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, month - 1)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+        val formatted = SimpleDateFormat("LLLL yyyy", locale).format(cal.time)
+        _monthLabel.value = formatted.replaceFirstChar {
+            if (it.isLowerCase()) it.titlecase(locale) else it.toString()
+        }
     }
 
     fun loadBudgets() {
-        val month = _currentMonth.value ?: return
-        val year = _currentYear.value ?: return
+        val (month, year) = _viewedMonthYear.value ?: return
+        updateLabel(month, year)
 
         loadJob?.cancel()
         loadJob = viewModelScope.launch(Dispatchers.IO) {
@@ -116,6 +125,8 @@ class BudgetViewModel(context: Context, private val userId: Long) : ViewModel() 
                 monthRange.endExclusiveMs
             )
 
+            var totalBudgetBd = BigDecimal.ZERO
+            var totalSpentBd = BigDecimal.ZERO
             val eightyFactor = BigDecimal("0.80")
             val items = budgets.map { budget ->
                 var spentBd = BigDecimal.ZERO
@@ -129,6 +140,8 @@ class BudgetViewModel(context: Context, private val userId: Long) : ViewModel() 
                 val scaledSpentBd = spentBd.setScale(scale, RoundingMode.HALF_UP)
                 val limitBd = MoneyValidator.convertExact(budget.limitAmount, budget.currency, targetCurrency)
                     .setScale(scale, RoundingMode.HALF_UP)
+                totalBudgetBd = totalBudgetBd.add(limitBd)
+                totalSpentBd = totalSpentBd.add(scaledSpentBd)
                 val overageBd = scaledSpentBd.subtract(limitBd).max(BigDecimal.ZERO).setScale(scale, RoundingMode.HALF_UP)
 
                 val alertLevel = when {
@@ -171,9 +184,16 @@ class BudgetViewModel(context: Context, private val userId: Long) : ViewModel() 
                 )
             }
 
-            val total = MoneyValidator.sumDecimals(items.map { it.convertedLimit }, targetCurrency).toDouble()
-            val spent = MoneyValidator.sumDecimals(items.map { it.spent }, targetCurrency).toDouble()
-            val overallPct = if (total > 0.0) ((spent / total) * 100).toInt().coerceAtLeast(0) else 0
+            val scaledTotalBd = totalBudgetBd.setScale(scale, RoundingMode.HALF_UP)
+            val scaledTotalSpentBd = totalSpentBd.setScale(scale, RoundingMode.HALF_UP)
+            val total = scaledTotalBd.toDouble()
+            val spent = scaledTotalSpentBd.toDouble()
+            val overallPct = if (scaledTotalBd > BigDecimal.ZERO) {
+                scaledTotalSpentBd.multiply(BigDecimal(100))
+                    .divide(scaledTotalBd, 0, RoundingMode.HALF_UP)
+                    .toInt()
+                    .coerceAtLeast(0)
+            } else 0
 
             val today = Calendar.getInstance(tz)
             val targetMonth = month - 1
@@ -194,25 +214,20 @@ class BudgetViewModel(context: Context, private val userId: Long) : ViewModel() 
     }
 
     fun previousMonth() {
-        val m = _currentMonth.value ?: return
-        val y = _currentYear.value ?: return
-        if (m == 1) { _currentMonth.value = 12; _currentYear.value = y - 1 }
-        else _currentMonth.value = m - 1
+        val (m, y) = _viewedMonthYear.value ?: return
+        if (m == 1) setMonthYear(12, y - 1) else setMonthYear(m - 1, y)
         loadBudgets()
     }
 
     fun nextMonth() {
-        val m = _currentMonth.value ?: return
-        val y = _currentYear.value ?: return
-        if (m == 12) { _currentMonth.value = 1; _currentYear.value = y + 1 }
-        else _currentMonth.value = m + 1
+        val (m, y) = _viewedMonthYear.value ?: return
+        if (m == 12) setMonthYear(1, y + 1) else setMonthYear(m + 1, y)
         loadBudgets()
     }
 
     fun addBudget(categoryCode: String, categoryId: Long?, limit: Double) {
         if (!SessionManager.isSessionUnlocked(appContext) || userId <= 0L) return
-        val month = _currentMonth.value ?: return
-        val year = _currentYear.value ?: return
+        val (month, year) = _viewedMonthYear.value ?: return
         viewModelScope.launch(Dispatchers.IO) {
             LedgerRepository.saveOrUpdateBudget(
                 db = db,

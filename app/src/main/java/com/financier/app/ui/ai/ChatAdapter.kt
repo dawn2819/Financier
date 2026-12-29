@@ -8,8 +8,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.financier.app.R
-import java.text.SimpleDateFormat
-import java.util.*
+import com.financier.app.common.DateFormatter
 
 class ChatAdapter : ListAdapter<ChatMessage, ChatAdapter.ViewHolder>(DIFF) {
 
@@ -27,12 +26,12 @@ class ChatAdapter : ListAdapter<ChatMessage, ChatAdapter.ViewHolder>(DIFF) {
     }
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        private val tvMessage = view.findViewById<TextView>(R.id.tv_message)
-        private val tvTime = view.findViewById<TextView>(R.id.tv_time)
+        private val tvMessage: TextView = view.findViewById(R.id.tv_message)
+        private val tvTime: TextView? = view.findViewById(R.id.tv_time)
 
         fun bind(msg: ChatMessage) {
             tvMessage.text = msg.text
-            tvTime?.text = com.financier.app.common.DateFormatter.formatTime(msg.timestamp)
+            tvTime?.text = DateFormatter.formatTime(msg.timestamp)
         }
     }
 

@@ -1,63 +1,81 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    app:cardBackgroundColor="@color/surface_container"
-    app:cardCornerRadius="16dp"
-    app:cardElevation="0dp"
-    android:layout_marginBottom="10dp">
+    android:layout_marginBottom="10dp"
+    android:background="@drawable/bg_canva_card"
+    android:minHeight="84dp"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="14dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
+    <TextView
+        android:id="@+id/tv_account_badge"
+        style="@style/TextAppearance.Financier.MonogramBadge"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="@drawable/bg_canva_circle_monogram_rose"
+        android:gravity="center"
+        android:text="W"
+        android:textSize="16sp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <TextView
+        android:id="@+id/tv_account_name"
+        style="@style/TextAppearance.Financier.CardTitle"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:padding="16dp">
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="Account"
+        app:layout_constraintBottom_toTopOf="@id/tv_account_type"
+        app:layout_constraintEnd_toStartOf="@id/tv_account_balance"
+        app:layout_constraintStart_toEndOf="@id/tv_account_badge"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintVertical_chainStyle="packed" />
 
-        <!-- Account color dot -->
-        <View
-            android:id="@+id/view_color"
-            android:layout_width="12dp"
-            android:layout_height="40dp"
-            android:background="@color/primary"
-            android:layout_marginEnd="14dp"/>
+    <TextView
+        android:id="@+id/tv_account_type"
+        style="@style/TextAppearance.Financier.BodyMeta"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:layout_marginEnd="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="Bank · VND"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/tv_currency"
+        app:layout_constraintStart_toStartOf="@id/tv_account_name"
+        app:layout_constraintTop_toBottomOf="@id/tv_account_name" />
 
-        <!-- Name & Type -->
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/tv_account_name"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Account"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                android:textColor="@color/on_surface"/>
-            <TextView
-                android:id="@+id/tv_account_type"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="CASH"
-                android:textSize="12sp"
-                android:textColor="@color/on_surface_variant"
-                android:layout_marginTop="2dp"/>
-        </LinearLayout>
+    <TextView
+        android:id="@+id/tv_account_balance"
+        style="@style/TextAppearance.Financier.CardTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFeatureSettings="tnum"
+        android:text="0 ₫"
+        app:layout_constraintBottom_toTopOf="@id/tv_currency"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintVertical_chainStyle="packed" />
 
-        <!-- Currency -->
-        <TextView
-            android:id="@+id/tv_currency"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="VND"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:textColor="@color/primary"
-            android:background="@drawable/bg_chip"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="3dp"/>
-    </LinearLayout>
-</androidx.cardview.widget.CardView>
+    <TextView
+        android:id="@+id/tv_currency"
+        style="@style/TextAppearance.Financier.BodyMeta"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:text="@string/account_available_status"
+        android:textSize="11sp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/tv_account_balance" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

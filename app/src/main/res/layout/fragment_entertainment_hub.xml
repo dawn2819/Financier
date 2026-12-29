@@ -1,374 +1,415 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/background">
+    android:layout_height="match_parent">
 
-    <com.google.android.material.appbar.AppBarLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="0dp"
+        android:layout_height="?attr/actionBarSize"
         android:background="@color/surface"
-        app:elevation="1dp">
-
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar"
-            android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            app:navigationIcon="@drawable/ic_arrow_back"
-            app:navigationIconTint="@color/on_surface"
-            app:title="Giải trí &amp; Săn thưởng"
-            app:titleTextColor="@color/on_surface"
-            app:titleTextAppearance="@style/TextAppearance.Material3.TitleMedium" />
-    </com.google.android.material.appbar.AppBarLayout>
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:navigationIcon="@drawable/ic_chevron_left"
+        app:navigationIconTint="@color/on_surface"
+        app:title="Giải trí &amp; Săn thưởng"
+        app:titleTextAppearance="@style/TextAppearance.Financier.SectionTitle"
+        app:titleTextColor="@color/on_surface" />
 
     <androidx.core.widget.NestedScrollView
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:fillViewport="true"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+        android:scrollbars="none"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/toolbar">
 
-        <LinearLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
             android:paddingHorizontal="16dp"
             android:paddingTop="16dp"
             android:paddingBottom="48dp">
 
             <!-- 1. Daily Check-in Streak Section -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
+            <View
+                android:id="@+id/bg_card_checkin"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:background="@drawable/bg_canva_card"
+                app:layout_constraintBottom_toBottomOf="@id/space_checkin_bottom"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/tv_checkin_title"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="2dp"
-                app:strokeColor="@color/outline_variant"
-                app:strokeWidth="1dp">
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="16dp"
+                android:layout_marginEnd="8dp"
+                android:fontFamily="@font/montserrat"
+                android:text="Điểm danh nhận thưởng"
+                android:textColor="@color/on_surface"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                app:layout_constraintEnd_toStartOf="@id/tv_streak_count"
+                app:layout_constraintStart_toStartOf="@id/bg_card_checkin"
+                app:layout_constraintTop_toTopOf="@id/bg_card_checkin" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+            <TextView
+                android:id="@+id/tv_streak_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="16dp"
+                android:background="@drawable/bg_canva_pill_rose"
+                android:fontFamily="@font/montserrat"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="4dp"
+                android:text="Chuỗi 3 ngày"
+                android:textColor="@color/primary"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                app:layout_constraintBottom_toBottomOf="@id/tv_checkin_title"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_checkin"
+                app:layout_constraintTop_toTopOf="@id/tv_checkin_title" />
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+            <TextView
+                android:id="@+id/tv_checkin_sub"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="4dp"
+                android:text="Điểm danh liên tiếp 7 ngày để nhận điểm thưởng mô phỏng"
+                android:textColor="@color/on_surface_variant"
+                android:textSize="12sp"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_checkin"
+                app:layout_constraintStart_toStartOf="@id/bg_card_checkin"
+                app:layout_constraintTop_toBottomOf="@id/tv_checkin_title" />
 
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="🔥 Điểm danh nhận thưởng"
-                            android:textColor="@color/on_surface"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
+            <androidx.constraintlayout.helper.widget.Flow
+                android:id="@+id/flow_checkin_days"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="12dp"
+                android:layout_marginTop="14dp"
+                app:constraint_referenced_ids="day_1,day_2,day_3,day_4,day_5,day_6,day_7"
+                app:flow_horizontalStyle="spread_inside"
+                app:flow_wrapMode="none"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_checkin"
+                app:layout_constraintStart_toStartOf="@id/bg_card_checkin"
+                app:layout_constraintTop_toBottomOf="@id/tv_checkin_sub" />
 
-                        <TextView
-                            android:id="@+id/tv_streak_count"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_badge"
-                            android:paddingHorizontal="10dp"
-                            android:paddingVertical="4dp"
-                            android:text="Chuỗi 3 ngày"
-                            android:textColor="@color/primary"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
+            <include android:id="@+id/day_1" layout="@layout/item_checkin_day" android:layout_width="0dp" android:layout_height="wrap_content" />
+            <include android:id="@+id/day_2" layout="@layout/item_checkin_day" android:layout_width="0dp" android:layout_height="wrap_content" />
+            <include android:id="@+id/day_3" layout="@layout/item_checkin_day" android:layout_width="0dp" android:layout_height="wrap_content" />
+            <include android:id="@+id/day_4" layout="@layout/item_checkin_day" android:layout_width="0dp" android:layout_height="wrap_content" />
+            <include android:id="@+id/day_5" layout="@layout/item_checkin_day" android:layout_width="0dp" android:layout_height="wrap_content" />
+            <include android:id="@+id/day_6" layout="@layout/item_checkin_day" android:layout_width="0dp" android:layout_height="wrap_content" />
+            <include android:id="@+id/day_7" layout="@layout/item_checkin_day" android:layout_width="0dp" android:layout_height="wrap_content" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="Điểm danh liên tiếp 7 ngày để nhận quà lớn 50.000 ₫"
-                        android:textColor="@color/on_surface_variant"
-                        android:textSize="12sp" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_checkin_now"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="14dp"
+                android:fontFamily="@font/montserrat"
+                android:text="Điểm danh hôm nay"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/primary"
+                app:cornerRadius="24dp"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_checkin"
+                app:layout_constraintStart_toStartOf="@id/bg_card_checkin"
+                app:layout_constraintTop_toBottomOf="@id/flow_checkin_days" />
 
-                    <!-- 7 Days Badges Row -->
-                    <LinearLayout
-                        android:id="@+id/layout_checkin_days"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:orientation="horizontal"
-                        android:weightSum="7">
-
-                        <!-- Days 1 to 7 generated dynamically or via child views -->
-                        <include layout="@layout/item_checkin_day" android:id="@+id/day_1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
-                        <include layout="@layout/item_checkin_day" android:id="@+id/day_2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
-                        <include layout="@layout/item_checkin_day" android:id="@+id/day_3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
-                        <include layout="@layout/item_checkin_day" android:id="@+id/day_4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
-                        <include layout="@layout/item_checkin_day" android:id="@+id/day_5" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
-                        <include layout="@layout/item_checkin_day" android:id="@+id/day_6" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
-                        <include layout="@layout/item_checkin_day" android:id="@+id/day_7" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
-                    </LinearLayout>
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_checkin_now"
-                        style="@style/Widget.Material3.Button"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="14dp"
-                        android:text="Điểm danh hôm nay (+10.000 ₫)"
-                        android:textSize="14sp"
-                        app:cornerRadius="12dp" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+            <Space
+                android:id="@+id/space_checkin_bottom"
+                android:layout_width="0dp"
+                android:layout_height="16dp"
+                app:layout_constraintStart_toStartOf="@id/bg_card_checkin"
+                app:layout_constraintTop_toBottomOf="@id/btn_checkin_now" />
 
             <!-- 2. Lucky Wheel Section -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+            <View
+                android:id="@+id/bg_card_wheel"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
                 android:layout_marginTop="16dp"
-                app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="2dp"
-                app:strokeColor="@color/outline_variant"
-                app:strokeWidth="1dp">
+                android:background="@drawable/bg_canva_card"
+                app:layout_constraintBottom_toBottomOf="@id/space_wheel_bottom"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/bg_card_checkin" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_horizontal"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="🎡 Vòng quay may mắn"
-                            android:textColor="@color/on_surface"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tv_spin_turns"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_badge"
-                            android:paddingHorizontal="10dp"
-                            android:paddingVertical="4dp"
-                            android:text="Còn 1 lượt quay"
-                            android:textColor="@color/primary"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="Quay để rinh quà tiền mặt và hàng ngàn voucher thanh toán hóa đơn"
-                        android:textColor="@color/on_surface_variant"
-                        android:textSize="12sp" />
-
-                    <!-- Wheel View Container with Pointer -->
-                    <RelativeLayout
-                        android:layout_width="260dp"
-                        android:layout_height="260dp"
-                        android:layout_marginTop="16dp">
-
-                        <ImageView
-                            android:id="@+id/iv_lucky_wheel"
-                            android:layout_width="260dp"
-                            android:layout_height="260dp"
-                            android:layout_centerInParent="true"
-                            android:src="@drawable/ic_lucky_wheel" />
-
-                        <ImageView
-                            android:id="@+id/iv_wheel_pointer"
-                            android:layout_width="32dp"
-                            android:layout_height="40dp"
-                            android:layout_alignParentTop="true"
-                            android:layout_centerHorizontal="true"
-                            android:layout_marginTop="-4dp"
-                            android:src="@drawable/ic_wheel_pointer" />
-                    </RelativeLayout>
-
-                    <!-- Prize Legend -->
-                    <TextView
-                        android:id="@+id/tv_wheel_result"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:text="Phần thưởng: 10K · 50K · 100K · Voucher EVN · Voucher Cà phê"
-                        android:textColor="@color/on_surface_variant"
-                        android:textSize="12sp"
-                        android:textStyle="italic" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_spin_wheel"
-                        style="@style/Widget.Material3.Button"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="12dp"
-                        android:text="Quay ngay!"
-                        android:textSize="14sp"
-                        app:cornerRadius="12dp" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- 3. Tarot Card Flip (Bói Vui Tài Lộc) -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
+            <TextView
+                android:id="@+id/tv_wheel_title"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
                 android:layout_marginTop="16dp"
-                app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="2dp"
-                app:strokeColor="@color/outline_variant"
-                app:strokeWidth="1dp">
+                android:layout_marginEnd="8dp"
+                android:fontFamily="@font/montserrat"
+                android:text="Vòng quay may mắn"
+                android:textColor="@color/on_surface"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                app:layout_constraintEnd_toStartOf="@id/tv_spin_turns"
+                app:layout_constraintStart_toStartOf="@id/bg_card_wheel"
+                app:layout_constraintTop_toTopOf="@id/bg_card_wheel" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+            <TextView
+                android:id="@+id/tv_spin_turns"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="16dp"
+                android:background="@drawable/bg_canva_pill_rose"
+                android:fontFamily="@font/montserrat"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="4dp"
+                android:text="Lượt quay"
+                android:textColor="@color/primary"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                app:layout_constraintBottom_toBottomOf="@id/tv_wheel_title"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_wheel"
+                app:layout_constraintTop_toTopOf="@id/tv_wheel_title" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="🔮 Bói quẻ tài lộc hôm nay"
-                        android:textColor="@color/on_surface"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tv_wheel_sub"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="4dp"
+                android:text="Quay để nhận điểm thưởng và voucher giải trí mô phỏng"
+                android:textColor="@color/on_surface_variant"
+                android:textSize="12sp"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_wheel"
+                app:layout_constraintStart_toStartOf="@id/bg_card_wheel"
+                app:layout_constraintTop_toBottomOf="@id/tv_wheel_title" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="Chọn 1 trong 3 lá bài Tarot để mở thông điệp tài chính may mắn của bạn"
-                        android:textColor="@color/on_surface_variant"
-                        android:textSize="12sp" />
+            <ImageView
+                android:id="@+id/iv_lucky_wheel"
+                android:layout_width="240dp"
+                android:layout_height="240dp"
+                android:layout_marginTop="16dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_lucky_wheel"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_wheel"
+                app:layout_constraintStart_toStartOf="@id/bg_card_wheel"
+                app:layout_constraintTop_toBottomOf="@id/tv_wheel_sub" />
 
-                    <!-- 3 Cards Row -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:gravity="center"
-                        android:orientation="horizontal"
-                        android:weightSum="3">
+            <ImageView
+                android:id="@+id/iv_wheel_pointer"
+                android:layout_width="32dp"
+                android:layout_height="40dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_wheel_pointer"
+                app:layout_constraintEnd_toEndOf="@id/iv_lucky_wheel"
+                app:layout_constraintStart_toStartOf="@id/iv_lucky_wheel"
+                app:layout_constraintTop_toTopOf="@id/iv_lucky_wheel" />
 
-                        <!-- Card 1 -->
-                        <FrameLayout
-                            android:id="@+id/card_tarot_1"
-                            android:layout_width="0dp"
-                            android:layout_height="130dp"
-                            android:layout_margin="4dp"
-                            android:layout_weight="1"
-                            android:background="@drawable/ic_tarot_back"
-                            android:clickable="true"
-                            android:focusable="true">
+            <TextView
+                android:id="@+id/tv_wheel_result"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:text="Phần thưởng: Điểm thưởng · Voucher EVN · Voucher Cà phê"
+                android:textColor="@color/on_surface_variant"
+                android:textSize="12sp"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_wheel"
+                app:layout_constraintStart_toStartOf="@id/bg_card_wheel"
+                app:layout_constraintTop_toBottomOf="@id/iv_lucky_wheel" />
 
-                            <TextView
-                                android:id="@+id/tv_tarot_1_title"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_gravity="bottom|center_horizontal"
-                                android:layout_marginBottom="8dp"
-                                android:text="Tài Vận"
-                                android:textColor="#FFD700"
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
-                        </FrameLayout>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_spin_wheel"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="12dp"
+                android:fontFamily="@font/montserrat"
+                android:text="Quay ngay!"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/primary"
+                app:cornerRadius="24dp"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_wheel"
+                app:layout_constraintStart_toStartOf="@id/bg_card_wheel"
+                app:layout_constraintTop_toBottomOf="@id/tv_wheel_result" />
 
-                        <!-- Card 2 -->
-                        <FrameLayout
-                            android:id="@+id/card_tarot_2"
-                            android:layout_width="0dp"
-                            android:layout_height="130dp"
-                            android:layout_margin="4dp"
-                            android:layout_weight="1"
-                            android:background="@drawable/ic_tarot_back"
-                            android:clickable="true"
-                            android:focusable="true">
+            <Space
+                android:id="@+id/space_wheel_bottom"
+                android:layout_width="0dp"
+                android:layout_height="16dp"
+                app:layout_constraintStart_toStartOf="@id/bg_card_wheel"
+                app:layout_constraintTop_toBottomOf="@id/btn_spin_wheel" />
 
-                            <TextView
-                                android:id="@+id/tv_tarot_2_title"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_gravity="bottom|center_horizontal"
-                                android:layout_marginBottom="8dp"
-                                android:text="Công Danh"
-                                android:textColor="#FFD700"
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
-                        </FrameLayout>
+            <!-- 3. Tarot Card Flip -->
+            <View
+                android:id="@+id/bg_card_tarot"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_canva_card"
+                app:layout_constraintBottom_toBottomOf="@id/space_tarot_bottom"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/bg_card_wheel" />
 
-                        <!-- Card 3 -->
-                        <FrameLayout
-                            android:id="@+id/card_tarot_3"
-                            android:layout_width="0dp"
-                            android:layout_height="130dp"
-                            android:layout_margin="4dp"
-                            android:layout_weight="1"
-                            android:background="@drawable/ic_tarot_back"
-                            android:clickable="true"
-                            android:focusable="true">
+            <TextView
+                android:id="@+id/tv_tarot_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="16dp"
+                android:fontFamily="@font/montserrat"
+                android:text="Bói quẻ tài lộc hôm nay"
+                android:textColor="@color/on_surface"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_tarot"
+                app:layout_constraintStart_toStartOf="@id/bg_card_tarot"
+                app:layout_constraintTop_toTopOf="@id/bg_card_tarot" />
 
-                            <TextView
-                                android:id="@+id/tv_tarot_3_title"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_gravity="bottom|center_horizontal"
-                                android:layout_marginBottom="8dp"
-                                android:text="Bình An"
-                                android:textColor="#FFD700"
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
-                        </FrameLayout>
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+            <TextView
+                android:id="@+id/tv_tarot_sub"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="4dp"
+                android:text="Chọn 1 trong 3 lá bài Tarot để mở thông điệp tài chính may mắn"
+                android:textColor="@color/on_surface_variant"
+                android:textSize="12sp"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_tarot"
+                app:layout_constraintStart_toStartOf="@id/bg_card_tarot"
+                app:layout_constraintTop_toBottomOf="@id/tv_tarot_title" />
+
+            <TextView
+                android:id="@+id/card_tarot_1"
+                android:layout_width="0dp"
+                android:layout_height="130dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/ic_tarot_back"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/montserrat"
+                android:gravity="bottom|center_horizontal"
+                android:paddingBottom="10dp"
+                android:text="Tài Vận"
+                android:textColor="#FFD700"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                app:layout_constraintEnd_toStartOf="@id/card_tarot_2"
+                app:layout_constraintHorizontal_chainStyle="spread"
+                app:layout_constraintStart_toStartOf="@id/bg_card_tarot"
+                app:layout_constraintTop_toBottomOf="@id/tv_tarot_sub" />
+
+            <TextView
+                android:id="@+id/card_tarot_2"
+                android:layout_width="0dp"
+                android:layout_height="130dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/ic_tarot_back"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/montserrat"
+                android:gravity="bottom|center_horizontal"
+                android:paddingBottom="10dp"
+                android:text="Công Danh"
+                android:textColor="#FFD700"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                app:layout_constraintEnd_toStartOf="@id/card_tarot_3"
+                app:layout_constraintStart_toEndOf="@id/card_tarot_1"
+                app:layout_constraintTop_toBottomOf="@id/tv_tarot_sub" />
+
+            <TextView
+                android:id="@+id/card_tarot_3"
+                android:layout_width="0dp"
+                android:layout_height="130dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginEnd="16dp"
+                android:background="@drawable/ic_tarot_back"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/montserrat"
+                android:gravity="bottom|center_horizontal"
+                android:paddingBottom="10dp"
+                android:text="Bình An"
+                android:textColor="#FFD700"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_tarot"
+                app:layout_constraintStart_toEndOf="@id/card_tarot_2"
+                app:layout_constraintTop_toBottomOf="@id/tv_tarot_sub" />
+
+            <Space
+                android:id="@+id/space_tarot_bottom"
+                android:layout_width="0dp"
+                android:layout_height="16dp"
+                app:layout_constraintStart_toStartOf="@id/bg_card_tarot"
+                app:layout_constraintTop_toBottomOf="@id/card_tarot_1" />
 
             <!-- 4. Voucher Bag Section -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+            <View
+                android:id="@+id/bg_card_vouchers"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
                 android:layout_marginTop="16dp"
-                app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="2dp"
-                app:strokeColor="@color/outline_variant"
-                app:strokeWidth="1dp">
+                android:background="@drawable/bg_canva_card"
+                app:layout_constraintBottom_toBottomOf="@id/space_vouchers_bottom"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/bg_card_tarot" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+            <TextView
+                android:id="@+id/tv_vouchers_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="16dp"
+                android:fontFamily="@font/montserrat"
+                android:text="Túi voucher của bạn"
+                android:textColor="@color/on_surface"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_vouchers"
+                app:layout_constraintStart_toStartOf="@id/bg_card_vouchers"
+                app:layout_constraintTop_toTopOf="@id/bg_card_vouchers" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="🎟️ Túi voucher của bạn"
-                        android:textColor="@color/on_surface"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
+            <LinearLayout
+                android:id="@+id/container_vouchers"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical"
+                app:layout_constraintEnd_toEndOf="@id/bg_card_vouchers"
+                app:layout_constraintStart_toStartOf="@id/bg_card_vouchers"
+                app:layout_constraintTop_toBottomOf="@id/tv_vouchers_title" />
 
-                    <LinearLayout
-                        android:id="@+id/container_vouchers"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+            <Space
+                android:id="@+id/space_vouchers_bottom"
+                android:layout_width="0dp"
+                android:layout_height="16dp"
+                app:layout_constraintStart_toStartOf="@id/bg_card_vouchers"
+                app:layout_constraintTop_toBottomOf="@id/container_vouchers" />
 
-        </LinearLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
     </androidx.core.widget.NestedScrollView>
 
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

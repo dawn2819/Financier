@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.financier.app.MainActivity
@@ -82,7 +83,9 @@ class LoginActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        splashScreen.setKeepOnScreenCondition { isDatabaseInitializing }
         ScreenSecurityHelper.applySecureWindow(this)
         AppThemePreferences.apply(this)
 
@@ -252,10 +255,16 @@ class LoginActivity : AppCompatActivity() {
         lockedUserHasPin = false
         strongBiometricAvailable = false
 
+        binding.tvAppName.text = getString(R.string.login_brand_title)
         binding.tilUsername.visibility = View.VISIBLE
+        binding.tilPassword.visibility = View.VISIBLE
+        binding.layoutPinUnlock.visibility = View.GONE
+        binding.layoutRegisterPrompt.visibility = View.VISIBLE
+        binding.tvRestoreBackup.visibility = View.VISIBLE
         binding.etUsername.isEnabled = true
         binding.etUsername.setText("")
         binding.etPassword.setText("")
+        updatePinDotsUi("")
         configureCredentialInput(pinMode = false)
         binding.tvLoginSubtitle.text = getString(R.string.login_subtitle)
         binding.btnLogin.text = getString(R.string.btn_login)
@@ -277,23 +286,36 @@ class LoginActivity : AppCompatActivity() {
         strongBiometricAvailable = biometricReady
         isPinUnlockMode = hasPin
 
+        binding.tvAppName.text = getString(R.string.auth_locked_title)
         binding.etUsername.setText(username)
         binding.etUsername.isEnabled = false
-        binding.tilUsername.visibility = if (hasPin) View.GONE else View.VISIBLE
+        binding.layoutRegisterPrompt.visibility = View.GONE
+        binding.tvRestoreBackup.visibility = View.GONE
         binding.etPassword.setText("")
+        updatePinDotsUi("")
         configureCredentialInput(pinMode = isPinUnlockMode)
+        applyLockedInputModeUi()
         binding.tvError.visibility = View.GONE
         binding.btnLogin.text = getString(R.string.unlock_button)
-        binding.btnBiometricUnlock.visibility = if (biometricReady) View.VISIBLE else View.GONE
         binding.layoutUnlockActions.visibility = View.VISIBLE
         binding.tvTogglePinPassword.visibility = if (hasPin) View.VISIBLE else View.GONE
         binding.tvUnlockActionSep.visibility = if (hasPin) View.VISIBLE else View.GONE
         updateLockedSubtitleAndToggle()
     }
 
+    private fun applyLockedInputModeUi() {
+        val showPinPad = isLockedSessionMode && isPinUnlockMode
+        binding.layoutPinUnlock.visibility = if (showPinPad) View.VISIBLE else View.GONE
+        binding.tilUsername.visibility = View.GONE
+        binding.tilPassword.visibility = if (showPinPad) View.GONE else View.VISIBLE
+        binding.btnBiometricUnlock.visibility = if (!showPinPad && strongBiometricAvailable) View.VISIBLE else View.GONE
+        binding.btnPinBiometric.visibility = if (strongBiometricAvailable) View.VISIBLE else View.INVISIBLE
+        binding.btnPinBiometric.isEnabled = strongBiometricAvailable
+    }
+
     private fun updateLockedSubtitleAndToggle() {
         if (isPinUnlockMode) {
-            binding.tvLoginSubtitle.text = getString(R.string.unlock_with_pin_prompt, lockedUsername)
+            binding.tvLoginSubtitle.text = getString(R.string.auth_signed_in_as, lockedUsername)
             binding.tvTogglePinPassword.text = getString(R.string.unlock_use_password)
         } else {
             binding.tvLoginSubtitle.text = getString(R.string.reauthentication_password_prompt)
@@ -313,7 +335,21 @@ class LoginActivity : AppCompatActivity() {
         binding.etPassword.setText("")
     }
 
+    private fun updatePinDotsUi(pin: String) {
+        val dots = listOf(
+            binding.pinDot0, binding.pinDot1, binding.pinDot2,
+            binding.pinDot3, binding.pinDot4, binding.pinDot5
+        )
+        val count = pin.length
+        dots.forEachIndexed { index, dot ->
+            dot.setBackgroundResource(
+                if (index < count) R.drawable.bg_canva_pin_dot_filled else R.drawable.bg_canva_pin_dot_empty
+            )
+        }
+    }
+
     private fun focusCredentialField() {
+        if (isLockedSessionMode && isPinUnlockMode) return
         binding.etPassword.post {
             binding.etPassword.requestFocus()
             val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -461,11 +497,52 @@ class LoginActivity : AppCompatActivity() {
         binding.tvTogglePinPassword.setOnClickListener {
             if (!isLockedSessionMode || !lockedUserHasPin) return@setOnClickListener
             isPinUnlockMode = !isPinUnlockMode
-            binding.tilUsername.visibility = if (isPinUnlockMode) View.GONE else View.VISIBLE
+            updatePinDotsUi("")
             configureCredentialInput(pinMode = isPinUnlockMode)
+            applyLockedInputModeUi()
             updateLockedSubtitleAndToggle()
             binding.tvError.visibility = View.GONE
-            focusCredentialField()
+            if (!isPinUnlockMode) {
+                focusCredentialField()
+            }
+        }
+
+        val pinDigitButtons = listOf(
+            binding.btnPin0 to "0",
+            binding.btnPin1 to "1",
+            binding.btnPin2 to "2",
+            binding.btnPin3 to "3",
+            binding.btnPin4 to "4",
+            binding.btnPin5 to "5",
+            binding.btnPin6 to "6",
+            binding.btnPin7 to "7",
+            binding.btnPin8 to "8",
+            binding.btnPin9 to "9"
+        )
+        pinDigitButtons.forEach { (btn, digit) ->
+            btn.setOnClickListener {
+                if (!isLockedSessionMode || !isPinUnlockMode) return@setOnClickListener
+                val current = binding.etPassword.text?.toString().orEmpty()
+                if (current.length < 12) {
+                    val updated = current + digit
+                    binding.etPassword.setText(updated)
+                    updatePinDotsUi(updated)
+                }
+            }
+        }
+        binding.btnPinBackspace.setOnClickListener {
+            if (!isLockedSessionMode || !isPinUnlockMode) return@setOnClickListener
+            val current = binding.etPassword.text?.toString().orEmpty()
+            if (current.isNotEmpty()) {
+                val updated = current.dropLast(1)
+                binding.etPassword.setText(updated)
+                updatePinDotsUi(updated)
+            }
+        }
+        binding.btnPinBiometric.setOnClickListener {
+            if (isLockedSessionMode && strongBiometricAvailable) {
+                showBiometricPrompt()
+            }
         }
 
         binding.tvSwitchAccount.setOnClickListener {

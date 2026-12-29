@@ -57,6 +57,23 @@
     <color name="focus_indicator">#FFB1C8</color>
     <color name="scrim">#9911090D</color>
 
+    <!-- Canva Sakura companion tokens (Dark) -->
+    <color name="sakura_accent">#F48FB1</color>
+    <color name="sakura_blush">#36242C</color>
+    <color name="canva_divider">#3B2831</color>
+    <color name="canva_stroke">#452F39</color>
+    <color name="monogram_rose_bg">#4A2B39</color>
+    <color name="mint_container">#163827</color>
+    <color name="switch_track_unchecked">#56404A</color>
+    <color name="switch_thumb">#FFF9FB</color>
+    <color name="hero_surface">#6F2E52</color>
+    <color name="on_hero">#FFF0F5</color>
+    <color name="on_hero_muted">#EBC8D8</color>
+    <color name="hero_pill_bg">#29FFFFFF</color>
+    <color name="hero_track">#38FFFFFF</color>
+    <color name="hero_income">#A7E8BD</color>
+    <color name="hero_expense">#FF9DAE</color>
+
     <!-- Inverse -->
     <color name="inverse_surface">#F4DEE6</color>
     <color name="inverse_on_surface">#3A252E</color>

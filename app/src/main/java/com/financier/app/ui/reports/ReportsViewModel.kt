@@ -40,6 +40,9 @@ class ReportsViewModel(context: Context, private val userId: Long) : ViewModel()
 
     private var loadJob: Job? = null
 
+    var hasPlayedPieAnimation: Boolean = false
+    var hasPlayedBarAnimation: Boolean = false
+
     private val _filter = MutableLiveData(TimeFilter.MONTH)
     val filter: LiveData<TimeFilter> = _filter
 
@@ -58,6 +61,9 @@ class ReportsViewModel(context: Context, private val userId: Long) : ViewModel()
     private val _currency = MutableLiveData<String>()
     val currency: LiveData<String> = _currency
 
+    private val _weeklyTrend = MutableLiveData<List<Pair<String, Float>>>()
+    val weeklyTrend: LiveData<List<Pair<String, Float>>> = _weeklyTrend
+
     init { loadData() }
 
     fun setFilter(f: TimeFilter) {
@@ -74,7 +80,42 @@ class ReportsViewModel(context: Context, private val userId: Long) : ViewModel()
             val accountCurrencyMap = accounts.associate { it.id to it.currency }
 
             loadCategorySpending(targetCurrency, accountCurrencyMap)
+            loadWeeklySpendingTrend(targetCurrency, accountCurrencyMap)
             loadMonthlyComparison(targetCurrency, accountCurrencyMap)
+        }
+    }
+
+    private suspend fun loadWeeklySpendingTrend(
+        targetCurrency: String,
+        accountCurrencyMap: Map<Long, String>
+    ) {
+        val tz = TimeZone.getDefault()
+        val nowMs = System.currentTimeMillis()
+        val weeklyRange = DateFormatter.rollingDaysRange(7, nowMs, tz)
+        val txs = txDao.getTransactionsInRangeSync(
+            userId,
+            weeklyRange.startInclusiveMs,
+            weeklyRange.endExclusiveMs
+        )
+        val scale = MoneyValidator.scaleForCurrency(targetCurrency)
+        val trend = (0..6).map { i ->
+            val cal = Calendar.getInstance(tz).apply {
+                timeInMillis = weeklyRange.startInclusiveMs
+                add(Calendar.DAY_OF_YEAR, i)
+            }
+            val dayRange = DateFormatter.dayRangeFromTimestamp(cal.timeInMillis, tz)
+            val label = DateFormatter.formatDay(cal.time, tz).take(3)
+            var sumBd = BigDecimal.ZERO
+            for (tx in txs) {
+                if (tx.type == "EXPENSE" && dayRange.contains(tx.dateMs)) {
+                    val accCur = accountCurrencyMap[tx.accountId] ?: "VND"
+                    sumBd = sumBd.add(MoneyValidator.convertExact(tx.amount, accCur, targetCurrency))
+                }
+            }
+            label to sumBd.setScale(scale, RoundingMode.HALF_UP).toDouble().toFloat()
+        }
+        withContext(Dispatchers.Main) {
+            _weeklyTrend.value = trend
         }
     }
 
